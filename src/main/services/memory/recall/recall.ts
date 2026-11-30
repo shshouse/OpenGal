@@ -7,6 +7,8 @@ import {
 } from '../model/model'
 import { scoreMemory } from '../model/score'
 
+export type BriefMode = 'full' | 'hybrid'
+
 export interface RecallOptions {
   charCap: number
   now?: number
@@ -14,12 +16,17 @@ export interface RecallOptions {
   relevance?: (memory: Memory) => number
   /** 真正写进上下文的记忆；历史区不算，避免让过期记忆一直续命。 */
   onUsed?: (memory: Memory) => void
+  /** full=全部陈述；hybrid=强相关才陈述，其余压成主题标签 */
+  briefMode?: BriefMode
+  /** hybrid 模式下视为强相关的相关性下限（向量余弦） */
+  strongRelevance?: number
 }
 
 interface Scored {
   memory: Memory
   text: string
   score: number
+  relevance: number
 }
 
 interface Buckets {
@@ -29,6 +36,7 @@ interface Buckets {
   episodes: Scored[]
   promises: Scored[]
   past: Memory[]
+  topics: string[]
 }
 
 interface Budget {
@@ -146,11 +154,25 @@ function diversify(items: Scored[], budget: Budget, lambda = MMR_LAMBDA): Scored
   return kept
 }
 
+const EPISODE_TOPIC_LABELS: Record<string, string> = {
+  event: '经历',
+  promise: '约定',
+  milestone: '里程碑',
+  joke: '玩笑',
+}
+
+function topicOf(memory: Memory): string | null {
+  if (memory.kind === 'fact') return memory.attribute?.trim() || null
+  return memory.episodeKind ? (EPISODE_TOPIC_LABELS[memory.episodeKind] ?? null) : null
+}
+
 function bucketMemories(
   memories: Memory[],
   query: string | null,
   now: number,
   relevance: (memory: Memory) => number,
+  briefMode: BriefMode,
+  strongRelevance: number,
 ): Buckets {
   const states = resolveCurrent(memories)
   const groups: Record<'user' | 'character' | 'relationship', Scored[]> = {
@@ -160,9 +182,23 @@ function bucketMemories(
   }
   const promises: Scored[] = []
   const episodes: Scored[] = []
+  const topics: string[] = []
 
   for (const memory of states.flatMap((state) => state.current)) {
-    const item = { memory, text: shortText(memory), score: scoreMemory(memory, relevance(memory), now) }
+    const rel = relevance(memory)
+    // 约定永远直接陈述：未兑现的承诺不该被压成主题
+    const strong = Boolean(memory.dueAt) || rel >= strongRelevance
+    if (briefMode === 'hybrid' && !strong) {
+      const topic = topicOf(memory)
+      if (topic && !topics.includes(topic) && topics.length < 8) topics.push(topic)
+      continue
+    }
+    const item = {
+      memory,
+      text: shortText(memory),
+      score: scoreMemory(memory, rel, now),
+      relevance: rel,
+    }
     if (memory.kind === 'fact') groups[memory.entity].push(item)
     else if (memory.dueAt) promises.push(item)
     else episodes.push(item)
@@ -174,6 +210,7 @@ function bucketMemories(
     relationship: groups.relationship.sort(compare),
     episodes: episodes.sort(compare),
     promises: promises.sort(compare).map(promiseLine),
+    topics,
     past: wantsHistory(query)
       ? uniqueHistory(states.flatMap((state) => state.history)).slice(0, 5)
       : [],
@@ -210,14 +247,23 @@ export function assembleBlock(memories: Memory[], query: string | null, options:
   const live = memories.filter((memory) => memory.state === 'active' && !isExpired(memory, now))
   if (live.length === 0) return null
 
-  const buckets = bucketMemories(live, query, now, options.relevance ?? (() => 1))
+  const briefMode = options.briefMode ?? 'full'
+  const buckets = bucketMemories(
+    live,
+    query,
+    now,
+    options.relevance ?? (() => 1),
+    briefMode,
+    options.strongRelevance ?? 0.35,
+  )
   const total =
     buckets.user.length +
     buckets.character.length +
     buckets.relationship.length +
     buckets.episodes.length +
     buckets.promises.length +
-    buckets.past.length
+    buckets.past.length +
+    buckets.topics.length
   if (total === 0) return null
 
   // 预算按显示顺序消耗：关于他 → 关于你自己 → 约定 → 关系事实 → 情节
@@ -238,6 +284,10 @@ export function assembleBlock(memories: Memory[], query: string | null, options:
     if (items.length === 0) continue
     lines.push(`${label}：${items.map((item) => item.text).join('；')}`)
     for (const item of items) options.onUsed?.(item.memory)
+  }
+
+  if (buckets.topics.length > 0) {
+    lines.push(`可以细查的主题：${buckets.topics.join('、')}（要细节就用 recall_memory 查，不要凭空猜）`)
   }
 
   const past = takeLines(buckets.past.map(shortText), budget)

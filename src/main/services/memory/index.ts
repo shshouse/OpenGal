@@ -124,8 +124,9 @@ export async function getMemoryBlock(
   const onUsed = (memory: Memory): void => {
     used.push(memory.id)
   }
+  const briefMode = config.briefMode === 'hybrid' ? 'hybrid' : 'full'
   const block = useVector
-    ? await assembleWithVectors(memories, context, charCap, onUsed)
+    ? await assembleWithVectors(memories, context, charCap, onUsed, { briefMode })
     : assembleBlock(memories, context, {
         charCap,
         relevance: (memory) => relevanceScore(memory.text, context),

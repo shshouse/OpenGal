@@ -24,7 +24,10 @@ export function registerLlmIpc(): void {
     (event, request: unknown, streamId: unknown) => {
       const parsed = llmRequestSchema.safeParse(request)
       const sid = z.string().min(1).safeParse(streamId)
-      if (!parsed.success || !sid.success) return { success: false, error: '参数不合法' }
+      if (!parsed.success || !sid.success) {
+        const detail = parsed.success ? (sid.error?.message ?? 'streamId 不合法') : parsed.error.message
+        return { success: false, error: `参数不合法：${detail}` }
+      }
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!win) return { success: false, error: 'No window' }
       const typed = parsed.data as LLMRequest

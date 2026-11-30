@@ -2,6 +2,8 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import MateView from './components/mate/MateView'
+import { installAutomationChannel } from './features/automation/channel'
+import { installRoleActChannel } from './features/role/actChannel'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import './styles/globals.css'
@@ -44,6 +46,10 @@ class RootErrorBoundary extends React.Component<
 
 // 相伴窗加载 #mate 路由，挂载精简视图而非完整 App（不起管线/侧栏/设置）
 const isMate = window.location.hash === '#mate'
+
+// 通道挂在入口而不是 App：相伴窗不走 App，否则 act 和自动化在 #mate 下完全失效
+installRoleActChannel()
+if (!isMate) installAutomationChannel()
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

@@ -8,6 +8,7 @@ import { initTools } from '../services/tools'
 import { initPlugins } from '../services/plugins/registry'
 import { initMemoryStore } from '../services/memory'
 import { registerRoleActBridge } from '../services/role/actBridge'
+import { startAutomationServer } from '../services/automation/server'
 import type { WindowManager } from '../windows/windowManager'
 import { registerConfigIpc } from './configIpc'
 import { registerLlmIpc } from './llmIpc'
@@ -39,5 +40,6 @@ export function registerIpc(windows: WindowManager): void {
   registerAsrIpc()
   registerSystemIpc(windows)
   registerRoleActBridge()
+  startAutomationServer(windows)
   registerLogsIpc()
 }

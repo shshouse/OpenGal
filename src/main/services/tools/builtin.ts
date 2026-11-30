@@ -412,7 +412,7 @@ export function registerBuiltinTools(): void {
       {
         name: 'recall_memory',
         description:
-          '检索长期记忆（过去的事实、约定、偏好、共同经历）和相关历史原话。用户提到"以前/上次/你还记得"、或问某句话具体怎么说的时使用。返回记忆片段，以及带时间戳和相邻对话的原话；用户限定时间段时用 from/to 传入日期。',
+          '检索长期记忆（过去的事实、约定、偏好、共同经历）和相关历史原话。用户提到"以前/上次/你还记得"、或问某句话具体怎么说的时使用。记忆简报只是索引，问具体原话、时间、顺序时必须调用本工具查证。返回记忆片段，以及带时间戳和相邻对话的原话；用户限定时间段时用 from/to 传入日期。',
         schema: recallMemorySchema,
       },
       async (args) => handleRecallMemory(args.query, args.from, args.to),

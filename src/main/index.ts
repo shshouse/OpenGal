@@ -67,6 +67,11 @@ app.whenReady().then(() => {
   logBus.info('app', `数据目录: ${getDataRoot()}`)
 
   void initRoleRuntimePool().then(() => {
+    // 自动化模式必须用主窗口：相伴窗不起对话与记忆管线
+    if (process.env.OPENGAL_AUTOMATION === '1') {
+      windows.createMainWindow()
+      return
+    }
     const ownedRoles = listOwnedRoleCards()
     if (ownedRoles.length > 0) {
       windows.openMateWindow()

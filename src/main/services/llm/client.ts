@@ -1,4 +1,4 @@
-import type { ChatMessage, LLMConfig, LLMRequest, LLMResponse, LlmStreamEvent } from '@shared/types'
+import type { ChatMessage, LLMConfig, LLMRequest, LLMResponse, LLMUsage, LlmStreamEvent } from '@shared/types'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { resolveSlotConfig } from '@shared/llm/slot'
 import type { BrowserWindow } from 'electron'
@@ -120,7 +120,7 @@ async function callLLMOnce(request: LLMRequest): Promise<LLMResponse> {
     const reasoning = res.reasoning ?? ''
     logBus.info(
       'llm',
-      `请求完成 (non-stream) 回复=${res.content.length}字${reasoning ? ` reasoning=${reasoning.length}字` : ''}`,
+      `请求完成 (non-stream) 回复=${res.content.length}字${res.toolCalls?.length ? ` tools=${res.toolCalls.length}` : ''}${reasoning ? ` reasoning=${reasoning.length}字` : ''}${cacheNote(res.usage)}`,
       res.content.slice(0, 300),
     )
     return res
@@ -142,6 +142,12 @@ export function abortStream(streamId: string): void {
   }
 }
 
+function cacheNote(usage?: LLMUsage): string {
+  if (!usage || typeof usage.cachedTokens !== 'number') return ''
+  const ratio = usage.promptTokens > 0 ? Math.round((usage.cachedTokens / usage.promptTokens) * 100) : 0
+  return ` prompt=${usage.promptTokens} cached=${usage.cachedTokens}(${ratio}%)`
+}
+
 export async function callLLMStream(
   request: LLMRequest,
   streamId: string,
@@ -154,6 +160,8 @@ export async function callLLMStream(
   const STREAM_IDLE_MS = 90_000
   const STREAM_HARD_CAP_MS = 600_000
   const startedAt = Date.now()
+  let lastUsage: LLMUsage | undefined
+  let toolCallCount = 0
   let idleTimer: ReturnType<typeof setTimeout> | null = null
   const hardTimer = setTimeout(() => {
     logBus.warn('llm', `流总时长超过硬上限，强制中断 (id=${streamId})`)
@@ -199,12 +207,14 @@ export async function callLLMStream(
         },
         onToolCalls: (calls) => {
           armIdle()
+          toolCallCount += calls.length
           emit({ type: 'tool_calls', streamId, calls })
         },
         onWarning: (msg) => {
           logBus.warn('llm', msg)
         },
         onUsage: (usage) => {
+          lastUsage = usage
           emit({ type: 'usage', streamId, usage })
         },
       },
@@ -212,7 +222,7 @@ export async function callLLMStream(
     emit({ type: 'done', streamId })
     logBus.info(
       'llm',
-      `请求完成 (stream id=${streamId}) content=${contentChars}字 reasoning=${reasoningChars}字 耗时=${Math.round((Date.now() - startedAt) / 1000)}s`,
+      `请求完成 (stream id=${streamId}) content=${contentChars}字${toolCallCount > 0 ? ` tools=${toolCallCount}` : ''} reasoning=${reasoningChars}字 耗时=${Math.round((Date.now() - startedAt) / 1000)}s${cacheNote(lastUsage)}`,
       contentBuf.join('').slice(0, 300),
     )
   } catch (err) {

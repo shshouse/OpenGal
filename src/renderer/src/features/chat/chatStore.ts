@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { assistantTextMatches } from './messageText'
 import type { ChatMessage, LLMDialogueItem, MessageContentPart } from '@shared/types'
 import type { ToolCallRecord } from '@/features/tools/toolCallsStore'
 
@@ -230,8 +231,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     for (let i = list.length - 1; i >= 0; i--) {
       const m = list[i]
       if (!m || m.role !== 'assistant') continue
-      const txt = typeof m.content === 'string' ? m.content.trim() : ''
-      if (txt === targetText || txt.replace(/<\s*[ea]\s*:\s*[^<>]*?\s*>/gi, '').trim() === targetText) {
+      const txt = typeof m.content === 'string' ? m.content : ''
+      if (assistantTextMatches(txt, targetText)) {
         idx = i
         break
       }

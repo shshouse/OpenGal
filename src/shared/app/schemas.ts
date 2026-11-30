@@ -99,7 +99,7 @@ export const chatMessageSchema = z.object({
   clientId: z.string().max(128).optional(),
   translation: z.string().max(20_000).optional(),
   translationLang: z.string().max(32).optional(),
-  contextTag: z.enum(['summary', 'env', 'intent']).optional(),
+  contextTag: z.enum(['summary', 'env', 'intent', 'state']).optional(),
 })
 
 export const memoryEntitySchema = z.enum(['user', 'character', 'relationship'])

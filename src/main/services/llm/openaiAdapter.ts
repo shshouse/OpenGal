@@ -23,14 +23,23 @@ interface RawUsage {
   prompt_tokens?: number
   completion_tokens?: number
   total_tokens?: number
+  /** OpenAI 风格 */
+  prompt_tokens_details?: { cached_tokens?: number }
+  /** DeepSeek 风格 */
+  prompt_cache_hit_tokens?: number
+  /** 部分兼容网关 */
+  cached_tokens?: number
 }
 
 function mapUsage(raw: RawUsage | undefined): LLMUsage | undefined {
   if (!raw || typeof raw.prompt_tokens !== 'number') return undefined
+  const cached =
+    raw.prompt_tokens_details?.cached_tokens ?? raw.prompt_cache_hit_tokens ?? raw.cached_tokens
   return {
     promptTokens: raw.prompt_tokens,
     completionTokens: raw.completion_tokens,
     totalTokens: raw.total_tokens,
+    ...(typeof cached === 'number' ? { cachedTokens: cached } : {}),
   }
 }
 

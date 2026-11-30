@@ -33,6 +33,13 @@ describe('表演资源注入提示词', () => {
     expect(prompt).toContain('wave')
   })
 
+  it('开启工具时要求按需强制查记忆', () => {
+    const withTools = buildSystemPrompt(card, [], undefined, true, ['neutral'])
+    expect(withTools).toContain('必须调用 recall_memory')
+    const withoutTools = buildSystemPrompt(card, [], undefined, false, ['neutral'])
+    expect(withoutTools).not.toContain('必须调用 recall_memory')
+  })
+
   it('把皮套当前状态写进提示词', () => {
     const prompt = buildSystemPrompt(card, [], undefined, false, ['neutral'], {
       stage: { outfit: '常服', expression: 'surprised', motion: 'wave', speaking: true },

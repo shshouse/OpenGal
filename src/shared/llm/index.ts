@@ -63,6 +63,8 @@ export interface LLMUsage {
   promptTokens: number
   completionTokens?: number
   totalTokens?: number
+  /** 命中服务端前缀缓存的 token 数，用于观察缓存利用率 */
+  cachedTokens?: number
 }
 
 export interface LLMResponse {

@@ -155,6 +155,7 @@ export async function assembleWithVectors(
   context: string,
   charCap: number,
   onUsed?: (memory: Memory) => void,
+  options?: { briefMode?: 'full' | 'hybrid' },
 ): Promise<string | null> {
   const candidates = memories.filter((memory) => memory.kind === 'fact' && memory.state === 'active')
   const hits = new Map<string, number>()
@@ -173,5 +174,6 @@ export async function assembleWithVectors(
     charCap,
     relevance: (memory) => hits.get(memory.id) ?? relevanceScore(memory.text, context),
     onUsed,
+    ...(options?.briefMode ? { briefMode: options.briefMode } : {}),
   })
 }

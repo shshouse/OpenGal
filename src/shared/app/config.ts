@@ -98,6 +98,8 @@ export interface MemoryConfig {
   batchTurns: number
   idleMinutes: number
   fallbackHours: number
+  /** full=全部陈述；hybrid=强相关才陈述，其余只给可查主题 */
+  briefMode?: 'full' | 'hybrid'
 }
 
 export interface ToolsConfig {

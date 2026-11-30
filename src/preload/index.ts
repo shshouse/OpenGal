@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
+import { AUTOMATION_COMMAND, AUTOMATION_RESULT } from '@shared/app/automation'
 import type {
   AppConfig,
   AutonomousSpeakPayload,
@@ -276,6 +277,21 @@ const api = {
     },
     replyAct: (requestId: string, result: import('@shared/role/act').RoleActResult) => {
       ipcRenderer.send(IpcChannels.role.actResult, requestId, result)
+    }
+  },
+  automation: {
+    onCommand: (
+      listener: (id: string, kind: string, payload?: Record<string, unknown>) => void
+    ) => {
+      const handler = (_: unknown, id: string, kind: string, payload?: Record<string, unknown>) =>
+        listener(id, kind, payload)
+      ipcRenderer.on(AUTOMATION_COMMAND, handler)
+      return () => {
+        ipcRenderer.off(AUTOMATION_COMMAND, handler)
+      }
+    },
+    reply: (id: string, ok: boolean, data?: unknown, error?: string) => {
+      ipcRenderer.send(AUTOMATION_RESULT, id, { ok, data, error })
     }
   },
   chatHistory: {

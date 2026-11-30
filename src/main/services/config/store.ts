@@ -22,7 +22,8 @@ const defaultConfig: AppConfig = {
     injectCharCap: 8000,
     batchTurns: 8,
     idleMinutes: 5,
-    fallbackHours: 12
+    fallbackHours: 12,
+    briefMode: 'full'
   },
   tts: {
     enabled: false,
