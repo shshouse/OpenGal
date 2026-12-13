@@ -1,0 +1,112 @@
+import * as React from 'react'
+import {
+  Activity,
+  BookOpen,
+  Brain,
+  Compass,
+  Palette,
+  Plus,
+  UserRound,
+} from 'lucide-react'
+import type { RoleCardEntry } from '@shared/types'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { cn } from '@/lib/utils'
+import { ROLE_STUDIO_SECTIONS } from './sections'
+import { DRAG, NO_DRAG } from './drag'
+
+const SECTION_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  status: Activity,
+  diary: BookOpen,
+  trace: Compass,
+  persona: UserRound,
+  memory: Brain,
+  transfer: Palette,
+}
+
+interface Props {
+  roles: RoleCardEntry[]
+  activeId: string | null
+  tab: string
+  onSelectTab: (tab: string) => void
+  onSelectRole: (roleId: string) => void
+  onCreateRole: () => void
+}
+
+export function RoleSecondaryPanel({
+  roles,
+  activeId,
+  tab,
+  onSelectTab,
+  onSelectRole,
+  onCreateRole,
+}: Props): React.JSX.Element {
+  return (
+    <div className="flex h-full flex-col">
+      <div
+        style={DRAG}
+        className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
+      >
+        {roles.length > 0 ? (
+          <div className="min-w-0 flex-1" style={NO_DRAG}>
+            <Select value={activeId ?? roles[0]?.id ?? ''} onValueChange={onSelectRole}>
+              <SelectTrigger className="h-7 w-full bg-background/70 text-xs">
+                <SelectValue placeholder="选择角色" />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id} className="text-xs">
+                    {role.displayName ?? role.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          <span className="flex-1 px-1 text-xs font-semibold">角色档案</span>
+        )}
+        <button
+          type="button"
+          onClick={onCreateRole}
+          title="新建角色"
+          aria-label="新建角色"
+          style={NO_DRAG}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <Plus className="size-3.5" />
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+        <div className="space-y-0.5">
+          {ROLE_STUDIO_SECTIONS.map((section) => {
+            const Icon = SECTION_ICONS[section.value] ?? Activity
+            const active = tab === section.value
+            return (
+              <button
+                key={section.value}
+                type="button"
+                onClick={() => onSelectTab(section.value)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors',
+                  active
+                    ? 'bg-accent font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span className="truncate">{section.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

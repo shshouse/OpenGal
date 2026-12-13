@@ -1,15 +1,20 @@
 import * as React from 'react'
-import { ExternalLink, FolderOutput, ImagePlus, Mic, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ExternalLink, FolderOutput, ImagePlus, Mic, PanelRightClose, PanelRightOpen, Plus, Sparkles, Trash2 } from 'lucide-react'
 import type { AssetProvenanceKind, WorkshopDraft } from '@core/workshop/types'
 import type { RoleAvatarRegion, RoleCardEntry, RoleExampleTurn, RoleMode } from '@shared/types'
 import { AvatarCropper } from '@/components/role/AvatarCropper'
+import { MainHeader } from '@/components/shell/MainHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useRoleStore } from '@/features/role/roleStore'
+import { useWorkshopStore } from '@/features/workshop/workshopStore'
 
 interface Props {
+  stageOpen: boolean
+  reserveWindowControls: boolean
+  onToggleStage: () => void
   onPreviewPortraitChange: (dataUrl: string | null) => void
   onRoleFinalized: (role: RoleCardEntry) => void
 }
@@ -40,11 +45,19 @@ function formatExampleLines(examples: RoleExampleTurn[]): string {
 }
 
 export function RoleWorkshopPanel({
+  stageOpen,
+  reserveWindowControls,
+  onToggleStage,
   onPreviewPortraitChange,
   onRoleFinalized,
 }: Props): React.JSX.Element {
-  const [drafts, setDrafts] = React.useState<WorkshopDraft[]>([])
-  const [activeDraftId, setActiveDraftId] = React.useState<string | null>(null)
+  const drafts = useWorkshopStore((s) => s.drafts)
+  const activeDraftId = useWorkshopStore((s) => s.activeDraftId)
+  const isCreatingNew = useWorkshopStore((s) => s.isCreatingNew)
+  const loadDraftList = useWorkshopStore((s) => s.loadDrafts)
+  const startNewDraftStore = useWorkshopStore((s) => s.startNewDraft)
+  const syncSavedDraft = useWorkshopStore((s) => s.syncSavedDraft)
+  const removeDraftStore = useWorkshopStore((s) => s.removeDraft)
   const [name, setName] = React.useState('')
   const [displayName, setDisplayName] = React.useState('')
   const [language, setLanguage] = React.useState('zh')
@@ -74,7 +87,6 @@ export function RoleWorkshopPanel({
 
   const applyDraftToForm = React.useCallback(
     async (draft: WorkshopDraft) => {
-      setActiveDraftId(draft.draftId)
       setName(draft.name)
       setDisplayName(draft.displayName)
       setLanguage(draft.language)
@@ -102,38 +114,12 @@ export function RoleWorkshopPanel({
     [onPreviewPortraitChange],
   )
 
-  const loadDraftList = React.useCallback(async () => {
-    const res = await window.opengal.workshop.list()
-    if (res.success && res.data) {
-      setDrafts(res.data)
-      if (!activeDraftId && res.data[0]) {
-        void applyDraftToForm(res.data[0])
-      }
-    }
-  }, [activeDraftId, applyDraftToForm])
-
-  React.useEffect(() => {
-    void loadDraftList()
-    const off = window.opengal.workshop.onUpdated((updated) => {
-      setDrafts((prev) => {
-        const rest = prev.filter((d) => d.draftId !== updated.draftId)
-        return [updated, ...rest]
-      })
-      void applyDraftToForm(updated)
-      setNotice(`已载入角色协助整理的草稿「${updated.displayName}」`)
-    })
-    return () => {
-      off()
-      onPreviewPortraitChange(null)
-    }
-  }, [applyDraftToForm, loadDraftList, onPreviewPortraitChange])
-
-  function startNewDraft(): void {
-    setActiveDraftId(null)
+  const resetFormFields = React.useCallback(() => {
     setName('')
     setDisplayName('')
     setLanguage('zh')
     setMode('agent')
+    setWorkshopPreviewUrl(null)
     setAvatar(undefined)
     setEditingAvatar(false)
     setGreeting('')
@@ -152,6 +138,31 @@ export function RoleWorkshopPanel({
     setNotice('')
     setError('')
     onPreviewPortraitChange(null)
+  }, [onPreviewPortraitChange])
+
+  React.useEffect(() => {
+    void loadDraftList()
+    return () => {
+      onPreviewPortraitChange(null)
+    }
+  }, [loadDraftList, onPreviewPortraitChange])
+
+  React.useEffect(() => {
+    if (isCreatingNew) {
+      resetFormFields()
+      return
+    }
+    const current = drafts.find((d) => d.draftId === activeDraftId) ?? null
+    if (current) {
+      void applyDraftToForm(current)
+    } else if (drafts.length === 0) {
+      resetFormFields()
+    }
+  }, [activeDraftId, applyDraftToForm, drafts, isCreatingNew, resetFormFields])
+
+  function startNewDraft(): void {
+    startNewDraftStore()
+    resetFormFields()
   }
 
   async function saveCurrentDraft(): Promise<WorkshopDraft | null> {
@@ -194,6 +205,7 @@ export function RoleWorkshopPanel({
         setError(res.error ?? '草稿保存失败')
         return null
       }
+      syncSavedDraft(res.data)
       await applyDraftToForm(res.data)
       setNotice('草稿已保存，角色预览已更新')
       return res.data
@@ -211,6 +223,7 @@ export function RoleWorkshopPanel({
       return
     }
     if (res.data) {
+      syncSavedDraft(res.data)
       await applyDraftToForm(res.data)
       setNotice(kind === 'portrait' ? '立绘已更新' : '参考音频样本已导入')
     }
@@ -257,45 +270,45 @@ export function RoleWorkshopPanel({
   async function handleDeleteDraft(): Promise<void> {
     if (!activeDraftId) return
     await window.opengal.workshop.delete(activeDraftId)
-    startNewDraft()
+    removeDraftStore(activeDraftId)
     await loadDraftList()
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
-      <div className="mx-auto flex w-full max-w-[840px] flex-col gap-6 px-6 py-6">
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">角色模组工坊</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              手动制作角色包，或在对话页直接让当前唤醒的角色帮你搜集设定、台词与立绘，成果会实时出现在这里。
-            </p>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={startNewDraft}>
-            <Plus className="size-3.5" />
-            新建草稿
-          </Button>
-        </header>
+    <div className="flex h-full min-w-0 flex-col bg-background">
+      <MainHeader
+        reserveWindowControls={reserveWindowControls}
+        actions={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={startNewDraft} className="h-7 px-2 text-xs">
+              <Plus className="size-3.5" />
+              新建草稿
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onToggleStage}
+              title={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+              aria-label={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              {stageOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />}
+              预览
+            </Button>
+          </>
+        }
+      >
+        <h1 className="truncate text-sm font-semibold">
+          模组工坊{displayName || name ? ` · ${displayName || name}` : ''}
+        </h1>
+      </MainHeader>
 
-        {drafts.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {drafts.map((d) => (
-              <button
-                key={d.draftId}
-                type="button"
-                onClick={() => void applyDraftToForm(d)}
-                className={cn(
-                  'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
-                  d.draftId === activeDraftId
-                    ? 'border-brand bg-brand/10 text-foreground'
-                    : 'bg-card text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {d.displayName || d.name}
-              </button>
-            ))}
-          </div>
-        ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[840px] flex-col gap-6 px-6 py-6">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            手动制作角色包，或在对话页直接让当前唤醒的角色帮你搜集设定、台词与立绘，成果会实时出现在左侧草稿栏。
+          </p>
 
         {error ? (
           <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
@@ -541,6 +554,7 @@ export function RoleWorkshopPanel({
             </Button>
           </div>
         </footer>
+        </div>
       </div>
     </div>
   )

@@ -1,18 +1,12 @@
 import * as React from 'react'
-import { RefreshCw, ChevronLeft, ChevronRight, XCircle } from 'lucide-react'
+import { ChevronLeft, RefreshCw, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { MainHeader } from '@/components/shell/MainHeader'
+import { useMarketStore } from '@/features/market/marketStore'
+import { useUIStateStore } from '@/features/uiState/uiStateStore'
 import { ModCard } from './ModCard'
 import { ModDetail } from './ModDetail'
-import type { MarketListResult, MarketMod } from '@shared/types'
-import { useUIStateStore } from '@/features/uiState/uiStateStore'
-
-const SORTS = [
-  { value: 'latest', label: '最新发布' },
-  { value: 'updated', label: '最近更新' },
-  { value: 'downloads', label: '下载最多' },
-  { value: 'rating', label: '好评最多' },
-]
+import type { MarketMod } from '@shared/types'
 
 function formatCount(n: number): string {
   if (n >= 10000) return `${(n / 10000).toFixed(1)}w`
@@ -20,31 +14,36 @@ function formatCount(n: number): string {
   return String(n)
 }
 
-export function MarketPage() {
-  const [data, setData] = React.useState<MarketListResult | null>(null)
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
+interface MarketPageProps {
+  reserveWindowControls?: boolean
+}
+
+export function MarketPage({ reserveWindowControls = true }: MarketPageProps): React.JSX.Element {
+  const data = useMarketStore((s) => s.data)
+  const loading = useMarketStore((s) => s.loading)
+  const error = useMarketStore((s) => s.error)
+  const page = useMarketStore((s) => s.page)
+  const sort = useMarketStore((s) => s.sort)
+  const category = useMarketStore((s) => s.category)
+  const selected = useMarketStore((s) => s.selected)
+  const setPage = useMarketStore((s) => s.setPage)
+  const setSelected = useMarketStore((s) => s.setSelected)
+  const hydrateFromUIState = useMarketStore((s) => s.hydrateFromUIState)
+  const fetchList = useMarketStore((s) => s.fetchList)
+
   const uiLoaded = useUIStateStore((s) => s.loaded)
   const saved = useUIStateStore((s) => s.state.market)
-  const [page, setPage] = React.useState(saved?.page ?? 1)
-  const [sort, setSort] = React.useState(saved?.sort ?? 'latest')
-  const [category, setCategory] = React.useState<string | undefined>(saved?.category)
-  const [selected, setSelected] = React.useState<MarketMod | null>(null)
+  const hydratedRef = React.useRef(false)
 
   React.useEffect(() => {
-    if (!uiLoaded || !saved) return
-    setPage(saved.page)
-    setSort(saved.sort)
-    setCategory(saved.category)
-  }, [uiLoaded, saved])
+    if (!uiLoaded || hydratedRef.current) return
+    hydratedRef.current = true
+    hydrateFromUIState(saved)
+  }, [uiLoaded, saved, hydrateFromUIState])
 
   React.useEffect(() => {
-    if (!uiLoaded) return
-    const timer = window.setTimeout(() => {
-      useUIStateStore.getState().patch({ market: { page, sort, category } })
-    }, 250)
-    return () => window.clearTimeout(timer)
-  }, [uiLoaded, page, sort, category])
+    void fetchList()
+  }, [page, sort, category, fetchList])
 
   async function handleGet(mod: MarketMod, versionId?: string): Promise<void> {
     const version = versionId
@@ -54,106 +53,48 @@ export function MarketPage() {
     await window.opengal.market.open(mod.mod_number, version?.id)
   }
 
-  React.useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    void window.opengal.market
-      .list({ page, sort, category })
-      .then((res) => {
-        if (cancelled) return
-        if (res.success && res.data) {
-          setData(res.data)
-        } else {
-          setError(res.error || '加载失败')
-        }
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [page, sort, category])
-
   const totalPages = data ? Math.max(1, Math.ceil(data.totalMods / (data.pageSize || 20))) : 1
+  const activeCategoryName = category
+    ? (data?.categories.find((c) => c.id === category)?.name ?? '分类')
+    : '全部模组'
 
   if (selected) {
     return (
-      <ModDetail
-        key={selected.id}
-        mod={selected}
-        onGet={(m, v) => void handleGet(m, v)}
-        onBack={() => setSelected(null)}
-      />
+      <div className="flex h-full w-full flex-col bg-background">
+        <MainHeader reserveWindowControls={reserveWindowControls}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setSelected(null)}
+            className="h-7 px-2 text-xs"
+          >
+            <ChevronLeft className="size-3.5" />
+            返回
+          </Button>
+          <h1 className="truncate text-sm font-semibold">{selected.title}</h1>
+        </MainHeader>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <ModDetail
+            key={selected.id}
+            mod={selected}
+            hideBack
+            onGet={(m, v) => void handleGet(m, v)}
+            onBack={() => setSelected(null)}
+          />
+        </div>
+      </div>
     )
   }
 
   return (
     <div className="flex h-full w-full flex-col bg-background">
-      <div className="flex h-12 shrink-0 items-center border-b px-4">
-        <span className="text-sm font-semibold">模组市场</span>
-        <span className="ml-3 text-xs text-muted-foreground">
+      <MainHeader reserveWindowControls={reserveWindowControls}>
+        <h1 className="truncate text-sm font-semibold">{activeCategoryName}</h1>
+        <span className="truncate text-xs text-muted-foreground">
           {data ? `${data.game.name} · ${formatCount(data.totalMods)} 个模组` : ''}
         </span>
-        <div className="ml-auto flex items-center gap-1">
-          {SORTS.map((s) => (
-            <button
-              key={s.value}
-              type="button"
-              className={cn(
-                'rounded px-2 py-1 text-xs transition-colors',
-                sort === s.value
-                  ? 'bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60'
-              )}
-              onClick={() => {
-                setSort(s.value)
-                setPage(1)
-              }}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {data && data.categories.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b px-4 py-2">
-          <button
-            type="button"
-            className={cn(
-              'rounded-full px-2.5 py-1 text-xs transition-colors',
-              !category ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'
-            )}
-            onClick={() => {
-              setCategory(undefined)
-              setPage(1)
-            }}
-          >
-            全部
-          </button>
-          {data.categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className={cn(
-                'rounded-full px-2.5 py-1 text-xs transition-colors',
-                category === c.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'
-              )}
-              onClick={() => {
-                setCategory(c.id)
-                setPage(1)
-              }}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
+      </MainHeader>
 
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {loading && (
@@ -165,7 +106,7 @@ export function MarketPage() {
           <div className="flex h-40 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
             <XCircle className="size-5 text-destructive" />
             {error}
-            <Button size="sm" variant="outline" onClick={() => setPage((p) => p)}>
+            <Button size="sm" variant="outline" onClick={() => void fetchList()}>
               重试
             </Button>
           </div>
@@ -188,7 +129,7 @@ export function MarketPage() {
                   size="sm"
                   variant="outline"
                   disabled={page <= 1 || loading}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setPage(Math.max(1, page - 1))}
                 >
                   <ChevronLeft className="size-4" />
                 </Button>
@@ -199,9 +140,9 @@ export function MarketPage() {
                   size="sm"
                   variant="outline"
                   disabled={page >= totalPages || loading}
-                  onClick={() => setPage((p) => p + 1)}
+                  onClick={() => setPage(page + 1)}
                 >
-                  <ChevronRight className="size-4" />
+                  <ChevronLeft className="size-4 rotate-180" />
                 </Button>
               </div>
             )}

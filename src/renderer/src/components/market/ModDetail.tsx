@@ -7,6 +7,7 @@ import { formatFileSize, formatNumber } from './format'
 
 interface ModDetailProps {
   mod: MarketMod
+  hideBack?: boolean
   onGet: (mod: MarketMod, versionId?: string) => void
   onBack: () => void
 }
@@ -15,7 +16,7 @@ interface ModDetailProps {
 
 
 
-export function ModDetail({ mod, onGet, onBack }: ModDetailProps) {
+export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailProps) {
   const [tab, setTab] = useState<'desc' | 'versions'>('desc')
   const images =
     mod.media?.image_urls?.length
@@ -50,10 +51,12 @@ export function ModDetail({ mod, onGet, onBack }: ModDetailProps) {
     <div className="flex h-full w-full gap-4 overflow-auto bg-background p-4">
       {/* 左主列 */}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <Button variant="ghost" size="sm" className="self-start gap-1" onClick={onBack}>
-          <ChevronLeft className="size-4" />
-          返回
-        </Button>
+        {!hideBack ? (
+          <Button variant="ghost" size="sm" className="self-start gap-1" onClick={onBack}>
+            <ChevronLeft className="size-4" />
+            返回
+          </Button>
+        ) : null}
 
         <div className="flex items-center justify-center overflow-hidden rounded-xl border bg-muted">
           {images[active] && !mainError ? (

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { FolderPlus, Package, Plus, Store } from 'lucide-react'
 import type { DiscoveredModSummary } from '@core/mods/manifest'
 import type { RoleCardEntry, RoleMode } from '@shared/types'
+import { MainHeader } from '@/components/shell/MainHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -9,6 +10,8 @@ import { cn } from '@/lib/utils'
 import { useRoleStore } from '@/features/role/roleStore'
 
 interface Props {
+  reserveWindowControls?: boolean
+  onBack?: () => void
   onRoleCreated: (role: RoleCardEntry) => void
   onOpenWorkshop: () => void
   onOpenMarket: () => void
@@ -25,6 +28,8 @@ const CAPABILITY_LABELS: Record<string, string> = {
 }
 
 export function RoleCreatorPanel({
+  reserveWindowControls = true,
+  onBack,
   onRoleCreated,
   onOpenWorkshop,
   onOpenMarket,
@@ -123,26 +128,35 @@ export function RoleCreatorPanel({
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
-      <div className="mx-auto flex w-full max-w-[840px] flex-col gap-8 px-6 py-6">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">创建角色</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              每个角色都会在本地独立保存人设、记忆、图片与状态，后续卸载模组也不受影响。
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onOpenWorkshop}>
+    <div className="flex h-full min-w-0 flex-col bg-background">
+      <MainHeader
+        reserveWindowControls={reserveWindowControls}
+        actions={
+          <div className="flex items-center gap-1.5">
+            <Button type="button" variant="outline" size="sm" onClick={onOpenWorkshop} className="h-7 px-2 text-xs">
               <FolderPlus className="size-3.5" />
-              打开模组工坊
+              模组工坊
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={onOpenMarket}>
+            <Button type="button" variant="outline" size="sm" onClick={onOpenMarket} className="h-7 px-2 text-xs">
               <Store className="size-3.5" />
-              前往角色市场
+              模组市场
             </Button>
+            {onBack ? (
+              <Button type="button" variant="ghost" size="sm" onClick={onBack} className="h-7 px-2 text-xs">
+                返回
+              </Button>
+            ) : null}
           </div>
-        </header>
+        }
+      >
+        <h1 className="truncate text-sm font-semibold">新建角色</h1>
+      </MainHeader>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[840px] flex-col gap-8 px-6 py-6">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            每个角色都会在本地独立保存人设、记忆、图片与状态，后续卸载模组也不受影响。
+          </p>
 
         {error ? (
           <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
@@ -396,6 +410,7 @@ export function RoleCreatorPanel({
             </div>
           </section>
         ) : null}
+        </div>
       </div>
     </div>
   )

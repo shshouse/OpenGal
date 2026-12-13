@@ -39,12 +39,18 @@ export interface UIState {
   window?: WindowState
   mate?: MateState
   chat?: ChatLayoutState
+  stageOpen?: boolean
   roleTab?: string
   settingsTab?: string
   market?: MarketViewState
   logs?: LogsViewState
   homeSelectedId?: string | null
   memorySearch?: string
+}
+
+export function normalizeSettingsTab(tab?: string): string {
+  if (!tab || tab === 'character') return 'role'
+  return tab
 }
 
 type SectionKey = 'window' | 'mate' | 'chat' | 'market' | 'logs'
