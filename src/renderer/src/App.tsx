@@ -4,42 +4,42 @@ import { getErrorMessage } from '@shared/app/errors'
 import { isRoleRunning } from '@shared/role/runtime'
 import { normalizeSettingsTab, type AppViewName } from '@shared/ui/uiState'
 import type { AppConfig, Live2DModelConfig, RoleMode } from '@shared/types'
-import { ChatComposerBar } from '@/components/chat/ChatComposerBar'
-import { ChatThread } from '@/components/chat/ChatThread'
-import { ContextUsageIndicator } from '@/components/chat/ContextUsageIndicator'
-import { LogsPanel } from '@/components/logs/LogsPanel'
-import { RoleCreatorPanel } from '@/components/role/RoleCreatorPanel'
-import { MainHeader } from '@/components/shell/MainHeader'
-import { NavRail } from '@/components/shell/NavRail'
-import { SecondarySidebar } from '@/components/shell/SecondarySidebar'
-import { StageDrawer } from '@/components/shell/StageDrawer'
-import { WindowControls } from '@/components/shell/WindowControls'
+import { ChatComposerBar } from '@/features/chat/ChatComposerBar'
+import { ChatThread } from '@/features/chat/ChatThread'
+import { ContextUsageIndicator } from '@/features/chat/ContextUsageIndicator'
+import { LogsPanel } from '@/features/logs/LogsPanel'
+import { RoleCreatorPanel } from '@/features/role/RoleCreatorPanel'
+import { MainHeader } from '@/shell/MainHeader'
+import { NavRail } from '@/shell/NavRail'
+import { SecondarySidebar } from '@/shell/SecondarySidebar'
+import { StageDrawer } from '@/shell/StageDrawer'
+import { WindowControls } from '@/shell/WindowControls'
 import { Button } from '@/components/ui/button'
-import { RoleWorkshopPanel } from '@/components/workshop/RoleWorkshopPanel'
-import { useASRStore } from '@/features/asr/asrStore'
+import { RoleWorkshopPanel } from '@/features/workshop/RoleWorkshopPanel'
+import { useASRStore } from '@/features/speech/asrStore'
 import { useChatStore } from '@/features/chat/chatStore'
-import { applyEmotion, getLive2DModel, setEyesClosed } from '@/features/live2d/live2dBus'
-import { mergeSavedTransform } from '@/features/live2d/modelTransform'
+import { applyEmotion, getLive2DModel, setEyesClosed } from '@/stage/live2dBus'
+import { mergeSavedTransform } from '@/stage/modelTransform'
 import { startLogsBridge } from '@/features/logs/logsStore'
 import { startPipeline } from '@/features/pipeline'
 import { pipelineBus } from '@/features/pipeline/pipelineBus'
 import { useRoleRuntimeStore } from '@/features/role/roleRuntimeStore'
 import { useRoleStore } from '@/features/role/roleStore'
 import { isSpeaking, stopDialogPlayback } from '@/features/speech/uiHandlers'
-import { maybeGreet, useStartupStore } from '@/features/startup/startupStore'
-import { useUIStateStore } from '@/features/uiState/uiStateStore'
+import { maybeGreet, useStartupStore } from '@/shell/startupStore'
+import { useUIStateStore } from '@/shell/uiStateStore'
 import { bindWorkshopUpdates } from '@/features/workshop/workshopStore'
 import { cropImageHead } from '@/lib/avatar'
 import { cn } from '@/lib/utils'
 
 const MarketPage = React.lazy(() =>
-  import('@/components/market/MarketPage').then((m) => ({ default: m.MarketPage })),
+  import('@/features/market/MarketPage').then((m) => ({ default: m.MarketPage })),
 )
 const SettingsCenter = React.lazy(() =>
-  import('@/components/settings/SettingsCenter').then((m) => ({ default: m.SettingsCenter })),
+  import('@/features/settings/SettingsCenter').then((m) => ({ default: m.SettingsCenter })),
 )
 const RoleStudio = React.lazy(() =>
-  import('@/components/role/RoleStudio').then((m) => ({ default: m.RoleStudio })),
+  import('@/features/role/RoleStudio').then((m) => ({ default: m.RoleStudio })),
 )
 
 export default function App(): React.JSX.Element {

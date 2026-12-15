@@ -12,7 +12,7 @@ const storage = vi.hoisted(() => {
   return storage
 })
 
-import { selectActivities, useActivityStore } from '../../src/renderer/src/features/activity/activityStore'
+import { selectActivities, useActivityStore } from '../../src/renderer/src/features/pipeline/activityStore'
 
 function entry(id: string, roleId = 'a') {
   return { id, roleId, kind: 'speech' as const, title: id, at: 1 }

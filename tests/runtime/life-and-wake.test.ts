@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateWakeGate } from '../../src/core/harness/wakeGate'
-import { buildLifeTickMessages, clampEnergy, parseLifeDecision } from '../../src/core/harness/lifeLoop'
-import { createDefaultRoleState } from '../../src/core/role/types'
-import { formatStyleAnchorBlock, selectStyleAnchors } from '../../src/core/role/styleAnchor'
+import { evaluateWakeGate } from '@shared/presence/wakeGate'
+import { buildLifeTickMessages, clampEnergy, parseLifeDecision } from '@shared/presence/lifeLoop'
+import { createDefaultRoleState } from '@shared/role/types'
+import { formatStyleAnchorBlock, selectStyleAnchors } from '@shared/role/styleAnchor'
 
 describe('Agent 唤醒词门控与连续对话窗口', () => {
   it('开启唤醒词时，未喊名字忽略环境语音，喊名字开启连续对话窗口', () => {

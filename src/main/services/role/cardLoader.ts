@@ -15,7 +15,7 @@ import { STANDARD_EMOTIONS } from '@shared/role'
 import { validateRoleCard, type RoleCardIssue } from '@shared/role/cardSchema'
 import { getDataRoot, getModRoot, toRoleUrl, toModUrl } from '../infra/paths'
 import { readRoleSummaryCache } from '../memory/store/roleState'
-import { listModsByCapability } from '../mods/scanner'
+import { listModsByCapability } from '../extension/modScanner'
 import { getRolesRoot, readRoleMeta, reconcileDuplicateRoleIds } from './store'
 
 const MANIFEST_FILE = 'opengal.json'

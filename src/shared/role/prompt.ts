@@ -1,5 +1,5 @@
-import { formatSelfStateBlock, formatStyleAnchorBlock } from '@core/role/styleAnchor'
-import type { RoleStateSnapshot } from '@core/role/types'
+import { formatSelfStateBlock, formatStyleAnchorBlock } from './styleAnchor'
+import type { RoleStateSnapshot } from './types'
 import { STANDARD_EMOTIONS, type RoleCard } from './index'
 import { speechLanguageLabel } from '../dialogue/subtitles'
 

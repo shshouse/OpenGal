@@ -3,7 +3,7 @@ import { isTTSBusy } from '@/features/speech/ttsWorker'
 import { isUIBusy } from '@/features/speech/uiWorker'
 import { useChatStore } from '@/features/chat/chatStore'
 import { useLogsStore } from '@/features/logs/logsStore'
-import { cancelDirectorPending, noteSpeechActivity } from '@/features/director/directorWorker'
+import { cancelDirectorPending, noteSpeechActivity } from '@/features/speech/directorWorker'
 
 let interruptedAt = 0
 

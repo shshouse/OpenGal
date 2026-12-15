@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CorpusBuffer } from '@/features/memory/corpusBuffer'
 import {
   applyCandidates,
   deleteFact,
@@ -28,19 +27,6 @@ beforeAll(async () => {
 afterAll(() => {
   closeMemoryDb()
   fs.rmSync(root, { recursive: true, force: true })
-})
-
-describe('CorpusBuffer', () => {
-  it('提取期间新进入的语料不被清理', () => {
-    const buffer = new CorpusBuffer(1000)
-    buffer.push({ roleId: 'c1', role: 'user', text: 'A', at: 1 })
-    const snapshot = buffer.snapshot()
-    buffer.push({ roleId: 'c1', role: 'user', text: 'B', at: 2 })
-    buffer.dropExtracted('c1', snapshot.maxSeq)
-    const left = buffer.entries()
-    expect(left).toHaveLength(1)
-    expect(left[0].text).toBe('B')
-  })
 })
 
 describe('memoryStore 并发写', () => {

@@ -19,9 +19,9 @@ vi.mock('@/features/pipeline/pipelineBus', () => ({
   pipelineBus: { on: () => () => {} },
 }))
 
-import { startActivityBridge } from '@/features/activity/activityBridge'
-import { useActivityStore } from '@/features/activity/activityStore'
-import { useToolCallsStore, type ToolCallRecord } from '@/features/tools/toolCallsStore'
+import { startActivityBridge } from '@/features/pipeline/activityBridge'
+import { useActivityStore } from '@/features/pipeline/activityStore'
+import { useToolCallsStore, type ToolCallRecord } from '@/features/chat/toolCallsStore'
 
 function record(id: string, name = 'web_search'): ToolCallRecord {
   return { id, name, args: {}, ok: true, result: 'done', durationMs: 1 }

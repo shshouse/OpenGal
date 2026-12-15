@@ -4,7 +4,7 @@ import {
   downloadDraftAssetFromUrl,
   finalizeWorkshopDraftToRole,
   saveWorkshopDraft,
-} from '../workshop/roleWorkshop'
+} from '../role/workshop'
 
 const saveDraftToolSchema = z.object({
   draftId: z.string().max(64).optional().describe('已有草稿 ID；首次创建留空自动分配'),

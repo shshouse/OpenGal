@@ -5,7 +5,7 @@ import {
   muxOpusPacketsToOgg,
   resampleMonoTo48k,
   type OpusPacketFrame,
-} from '@shared/audio/oggOpusMuxer'
+} from '@shared/speech/oggOpusMuxer'
 
 export interface EncodedVoiceArchive {
   bytes: Uint8Array<ArrayBuffer>

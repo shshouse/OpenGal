@@ -7,7 +7,7 @@ import {
   type LifeLogKind,
   type RoleStateSnapshot,
   type RoleSummaryMeta,
-} from '@core/role/types'
+} from '@shared/role/types'
 import { openRoleDb, resolveRoleDbDir } from '../db/core'
 
 const SUMMARY_FILE = 'summary.json'

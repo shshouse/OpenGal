@@ -3,12 +3,12 @@ import {
   MEMORY_EXTRACTION_SYSTEM_PROMPT,
   parseExtractedMemoryCandidates,
   type ExtractionTranscriptEntry,
-} from '@core/memory/extractionPrompt'
+} from '@shared/memory/extractionPrompt'
 import { getErrorMessage } from '@shared/app/errors'
 import { readConfig } from '../config/store'
 import { logBus } from '../infra/logBus'
 import { callLLM } from '../llm/client'
-import { advanceCursor, applyCandidates, loadFacts } from '../memory'
+import { advanceCursor, applyCandidates, loadFacts, pendingFromArchive } from '../memory'
 
 interface RoleBuffer {
   entries: ExtractionTranscriptEntry[]
@@ -133,6 +133,32 @@ export function recordRoleDialogueForMemory(
     buf.idleTimer = null
     void flushRoleMemoryExtraction(roleId)
   }, idleMs)
+}
+
+export async function replayPendingRoleMemories(roleId: string): Promise<void> {
+  const MAX_ROUNDS = 5
+  const BATCH_LIMIT = 60
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const pending = await pendingFromArchive(roleId, BATCH_LIMIT)
+    const entries = pending.entries.filter((e) => e.at > pending.cursor)
+    if (entries.length === 0) return
+    const buf = getOrCreateBuffer(roleId)
+    if (buf.idleTimer) {
+      clearTimeout(buf.idleTimer)
+      buf.idleTimer = null
+    }
+    for (const item of entries) {
+      buf.entries.push({
+        role: item.role,
+        text: item.text.trim().slice(0, item.role === 'user' ? 600 : 400),
+        at: item.at,
+      })
+      if (item.role === 'user') buf.userTurnCount++
+    }
+    await flushRoleMemoryExtraction(roleId)
+    const after = await pendingFromArchive(roleId, 1)
+    if (after.cursor <= pending.cursor) return
+  }
 }
 
 export function shutdownAllRoleMemoryExtractors(): void {

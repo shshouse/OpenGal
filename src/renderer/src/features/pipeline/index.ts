@@ -1,23 +1,22 @@
-import { setGlobalContextWindow } from '@/features/dialogue/llmWorker'
-import { recordPromptUsage } from '@/features/dialogue/llmContext'
+import { recordPromptUsage, setGlobalContextWindow } from '@/features/chat/contextUsage'
 import { getActiveRoleCard, setActiveRoleCard } from './activeCard'
 import { startTTSWorker, stopTTSWorker } from '@/features/speech/ttsWorker'
 import { startUIWorker, stopUIWorker } from '@/features/speech/uiWorker'
-import { startInitiative } from '@/features/director/initiative'
-import { setDirectorBudget } from '@/features/director/directorWorker'
+import { startInitiative } from '@/features/speech/initiative'
+import { setDirectorBudget } from '@/features/speech/directorWorker'
 import { pipelineBus } from './pipelineBus'
 import { useChatStore } from '@/features/chat/chatStore'
-import { startASRBridge } from '@/features/asr/asrStore'
+import { startASRBridge } from '@/features/speech/asrStore'
 import { startSubtitleWorker, useSubtitleStore } from '@/features/speech/subtitles'
 import { startSpokenLineBridge } from '@/features/speech/spokenLine'
 import { subtitleText } from '@shared/dialogue/subtitles'
 import { parsePerformance } from '@shared/dialogue/protocol'
 import { startBargeInBridge } from './bargeIn'
-import { startActivityBridge } from '@/features/activity/activityBridge'
+import { startActivityBridge } from '@/features/pipeline/activityBridge'
 import { useLogsStore } from '@/features/logs/logsStore'
 import { useRoleStore } from '@/features/role/roleStore'
 import { useRoleRuntimeStore } from '@/features/role/roleRuntimeStore'
-import { useToolCallsStore } from '@/features/tools/toolCallsStore'
+import { useToolCallsStore } from '@/features/chat/toolCallsStore'
 
 export { pipelineBus, setActiveRoleCard }
 export type { MessageHandler } from './handlerChain'
@@ -156,7 +155,7 @@ function startMainSessionBridge(): () => void {
         break
       case 'usage':
         if (event.roleId === activeRoleId) {
-          recordPromptUsage(event.usage, event.rawEstimateTokens)
+          recordPromptUsage(event.roleId, event.usage, event.rawEstimateTokens)
         }
         break
       case 'voice_saved':

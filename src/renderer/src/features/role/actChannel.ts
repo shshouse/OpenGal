@@ -4,7 +4,7 @@ import {
   getAvailableMotionGroups,
   pickExpression,
   playMotionGroup,
-} from '@/features/live2d/live2dBus'
+} from '@/stage/live2dBus'
 import { isSpeaking } from '@/features/speech/uiHandlers'
 
 /**

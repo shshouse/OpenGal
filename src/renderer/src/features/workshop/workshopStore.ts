@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { WorkshopDraft } from '@core/workshop/types'
+import type { WorkshopDraft } from '@shared/extension/workshop'
 
 interface WorkshopState {
   drafts: WorkshopDraft[]

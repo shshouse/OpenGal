@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   inputs: [] as Array<{ text: string }>,
 }))
 
-vi.mock('@/features/live2d/live2dBus', () => ({
+vi.mock('@/stage/live2dBus', () => ({
   setEyesClosed: (closed: boolean) => state.eyes.push(closed),
 }))
 vi.mock('@/features/pipeline/pipelineBus', () => ({
@@ -36,7 +36,7 @@ vi.mock('@/features/role/roleStore', () => ({
 }))
 
 async function boot(): Promise<void> {
-  const mod = await import('@/features/startup/startupStore')
+  const mod = await import('@/shell/startupStore')
   mod.useStartupStore.getState().beginBoot()
   await vi.advanceTimersByTimeAsync(0)
   await vi.advanceTimersByTimeAsync(700)

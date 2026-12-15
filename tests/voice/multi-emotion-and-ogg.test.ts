@@ -9,7 +9,7 @@ import {
   muxOpusPacketsToOgg,
   oggCrc32,
   resampleMonoTo48k,
-} from '../../src/shared/audio/oggOpusMuxer'
+} from '@shared/speech/oggOpusMuxer'
 import { GenieAdapter } from '../../src/main/services/tts/genieAdapter'
 import type { RoleCardEntry, TTSConfig } from '../../src/shared/types'
 

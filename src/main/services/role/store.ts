@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createDefaultRoleSummary, type RoleMode } from '@core/role/types'
+import { createDefaultRoleSummary, type RoleMode } from '@shared/role/types'
 import type { RolePersona } from '@shared/types'
 
 const ROLES_DIR = 'roles'

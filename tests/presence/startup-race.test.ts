@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   configPromise: null as null | Promise<unknown>,
 }))
 
-vi.mock('@/features/live2d/live2dBus', () => ({ setEyesClosed: () => {} }))
+vi.mock('@/stage/live2dBus', () => ({ setEyesClosed: () => {} }))
 vi.mock('@/features/pipeline/pipelineBus', () => ({
   pipelineBus: { emit: (event: string, payload: { text: string }) => {
     if (event === 'user:input') state.inputs.push(payload)
@@ -39,7 +39,7 @@ vi.mock('@/features/role/roleStore', () => ({
 }))
 
 async function loadStore() {
-  const mod = await import('@/features/startup/startupStore')
+  const mod = await import('@/shell/startupStore')
   mod.useStartupStore.getState().beginBoot()
   await vi.advanceTimersByTimeAsync(0)
   return mod

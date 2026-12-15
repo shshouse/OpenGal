@@ -30,7 +30,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/features/logs/logsStore', () => ({
   useLogsStore: { getState: () => ({ appendLocal: () => {} }) },
 }))
-vi.mock('@/features/live2d/live2dBus', () => ({
+vi.mock('@/stage/live2dBus', () => ({
   getLive2DModel: () => state.model,
   applyEmotion: () => {
     state.order.push('emotion')

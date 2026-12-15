@@ -2,14 +2,14 @@ import { BrowserWindow } from 'electron'
 import {
   assembleLifeTickFromPrefix,
   buildFrozenPrefixMessages,
-} from '@core/context/cacheContext'
+} from '@shared/dialogue/cacheContext'
 import {
   buildSharedPrefixLifeTail,
   clampEnergy,
   parseLifeDecision,
   type LifeAction,
-} from '@core/harness/lifeLoop'
-import type { RoleMode } from '@core/role/types'
+} from '@shared/presence/lifeLoop'
+import type { RoleMode } from '@shared/role/types'
 import { buildSystemPrompt } from '@shared/role/prompt'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { getErrorMessage } from '@shared/app/errors'

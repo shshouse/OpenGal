@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 import type { LogEntry } from '../../src/shared/app/log'
 import type { RoleCardEntry } from '../../src/shared/types'
 import type { AppViewName } from '../../src/shared/ui/uiState'
-import { MainHeader } from '../../src/renderer/src/components/shell/MainHeader'
-import { NavRail } from '../../src/renderer/src/components/shell/NavRail'
-import { SecondarySidebar } from '../../src/renderer/src/components/shell/SecondarySidebar'
+import { MainHeader } from '../../src/renderer/src/shell/MainHeader'
+import { NavRail } from '../../src/renderer/src/shell/NavRail'
+import { SecondarySidebar } from '../../src/renderer/src/shell/SecondarySidebar'
 import {
   MARKET_SORTS,
   ROLE_STUDIO_SECTIONS,
   SETTINGS_SECTIONS,
-} from '../../src/renderer/src/components/shell/sections'
+} from '../../src/renderer/src/shell/sections'
 import { computeLogFilterStats } from '../../src/renderer/src/features/logs/logsFilterStore'
 
 const sampleRole: RoleCardEntry = {

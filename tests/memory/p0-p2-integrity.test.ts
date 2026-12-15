@@ -2,7 +2,6 @@ import { afterAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import {
   appendLifeLog,
   archiveMessagesRange,
@@ -128,78 +127,6 @@ describe('P0-P2 数据安全与一致性修复验证', () => {
     expect(listUnarchivedMessages('alpha')).toHaveLength(0)
     expect(searchMessages('alpha', '秘密西瓜', { radius: 0 })).toHaveLength(0)
     expect(searchMessages('alpha', '蓝莓蛋糕', { radius: 0 })).toHaveLength(1)
-  })
-
-  it('P0-3: 启动时自动只读导入旧全局 data/memory.db 并保留原文件，缺目录时自动从模板实例化', async () => {
-    const dataRoot = path.join(tmpRoot, 'legacy-data')
-    const modRoot = path.join(tmpRoot, 'legacy-mods')
-    fs.mkdirSync(path.join(dataRoot, 'attachments'), { recursive: true })
-    fs.writeFileSync(path.join(dataRoot, 'attachments', 'pic.png'), 'imgbytes')
-
-    const tplDir = path.join(modRoot, 'miku-tpl')
-    fs.mkdirSync(path.join(tplDir, 'sprites'), { recursive: true })
-    fs.writeFileSync(path.join(tplDir, 'sprites', 'idle.png'), 'png')
-    fs.writeFileSync(
-      path.join(tplDir, 'opengal.json'),
-      JSON.stringify({
-        schemaVersion: 1,
-        id: 'miku',
-        name: '初音未来',
-        displayName: '初音未来',
-        performance: { mode: 'sprite', sprite: { spriteDir: 'sprites', defaultSprite: 'idle.png' } },
-        persona: { description: '电子歌姬', personality: '开朗' },
-      }),
-    )
-
-    const legacyDbFile = path.join(dataRoot, 'memory.db')
-    const legacy = new DatabaseSync(legacyDbFile)
-    legacy.exec(`
-      CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, ts INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'chat');
-      CREATE TABLE memories (id TEXT PRIMARY KEY, role_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'fact', text TEXT NOT NULL, entity TEXT NOT NULL DEFAULT 'user', confidence REAL NOT NULL DEFAULT 0.9, source TEXT NOT NULL DEFAULT 'manual', state TEXT NOT NULL DEFAULT 'active', importance INTEGER NOT NULL DEFAULT 8, created_at INTEGER NOT NULL);
-      CREATE TABLE summaries (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id TEXT NOT NULL, start_ts INTEGER NOT NULL, end_ts INTEGER NOT NULL, text TEXT NOT NULL, message_count INTEGER NOT NULL, created_at INTEGER NOT NULL);
-    `)
-    legacy
-      .prepare('INSERT INTO messages(role_id, role, content, ts, archived) VALUES(?, ?, ?, ?, 0)')
-      .run(
-        'miku',
-        'user',
-        JSON.stringify({
-          role: 'user',
-          content: [{ type: 'image_url', image_url: { url: 'opengal://attachments/pic.png' } }],
-        }),
-        5000,
-      )
-    legacy
-      .prepare('INSERT INTO memories(id, role_id, kind, text, created_at) VALUES(?, ?, ?, ?, ?)')
-      .run('mem-legacy-1', 'miku', 'fact', '旧库里的核心记忆', 5000)
-    legacy.close()
-
-    process.env.OPENGAL_DATA_DIR = dataRoot
-    process.env.OPENGAL_MOD_ROOT = modRoot
-    closeMemoryDb()
-    setReadyPromise(null)
-
-    await initMemoryDb(dataRoot)
-    await memoryDbReady()
-
-    // 原全局库完好保留并备份
-    expect(fs.existsSync(legacyDbFile)).toBe(true)
-    expect(fs.existsSync(path.join(dataRoot, 'backups', 'legacy-global-memory.db'))).toBe(true)
-
-    // 模板已自动实例化并导入消息、附件与记忆
-    const owned = listOwnedRoleCards(dataRoot)
-    expect(owned.some((c) => c.id === 'miku')).toBe(true)
-    const msgs = listUnarchivedMessages('miku')
-    expect(msgs).toHaveLength(1)
-    expect(msgs[0]?.content).toContain('opengal://self-attachments/pic.png')
-    expect(fs.existsSync(path.join(resolveRoleDbDir('miku').roleDir, 'attachments', 'pic.png'))).toBe(true)
-
-    // 再次重启不会重复导入
-    closeMemoryDb()
-    setReadyPromise(null)
-    await initMemoryDb(dataRoot)
-    await memoryDbReady()
-    expect(listUnarchivedMessages('miku')).toHaveLength(1)
   })
 
   it('P2-7: life_log 轨迹自动滚存裁剪上限 200 条且不影响日记长期保存', async () => {

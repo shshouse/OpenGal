@@ -94,7 +94,7 @@ export default tseslint.config(
   },
   // 以下都不在 tsconfig 覆盖内：只做语法检查
   {
-    files: ['src/scripts/**/*.ts'],
+    files: ['scripts/**/*.ts'],
     ...tseslint.configs.disableTypeChecked,
     rules: { 'no-undef': 'off', ...tseslint.configs.disableTypeChecked.rules },
   },

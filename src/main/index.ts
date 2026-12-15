@@ -7,13 +7,13 @@ import { registerIpc } from './ipc/registerIpc'
 import {
   registerModProtocolHandler,
   registerModProtocolSchemes
-} from './services/extension/protocol'
+} from './services/infra/protocol'
 import { registerTTSServerCleanup, stopTTSServer } from './services/tts/server'
 import { getDataRoot, getModRoot, isDevRuntime } from './services/infra/paths'
 import { flushMemoryDb } from './services/memory/db'
-import { shutdownPlugins } from './services/plugins/registry'
+import { shutdownPlugins } from './services/extension/pluginRegistry'
 import { logBus, initLogFile } from './services/infra/logBus'
-import { initUpdater } from './services/system/updater'
+import { initUpdater } from './services/infra/updater'
 import { listOwnedRoleCards } from './services/role/cardLoader'
 import { shutdownAllRoleMemoryExtractors } from './services/runtime/roleMemoryExtractor'
 import { initRoleRuntimePool, shutdownRoleRuntimePool } from './services/runtime/roleRuntimePool'

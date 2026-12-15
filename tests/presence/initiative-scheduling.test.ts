@@ -17,14 +17,14 @@ vi.mock('@/features/pipeline/pipelineBus', () => ({
     },
   },
 }))
-vi.mock('@/features/director/directorWorker', () => ({
+vi.mock('@/features/speech/directorWorker', () => ({
   evaluateInitiative: async () => {
     state.evaluateCalls++
     return { action: { type: 'speak' }, reason: '用户安静已久', urgency: 'low' }
   },
   takeInitiativeBudget: () => true,
 }))
-vi.mock('@/features/director/directorContract', () => ({
+vi.mock('@/features/speech/directorContract', () => ({
   describeAction: () => 'speak',
 }))
 vi.mock('@/features/chat/chatStore', () => ({
@@ -101,7 +101,7 @@ describe('Agent 主动开口调度', () => {
         env: { get: async () => ({ success: true, data: envSnapshot() }) },
       },
     })
-    const { startInitiative } = await import('@/features/director/initiative')
+    const { startInitiative } = await import('@/features/speech/initiative')
     stop = startInitiative()
   })
 

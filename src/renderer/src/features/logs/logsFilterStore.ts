@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { LOG_LEVELS, type LogEntry, type LogLevel } from '@shared/app/log'
 import type { LogsViewState } from '@shared/ui/uiState'
-import { useUIStateStore } from '@/features/uiState/uiStateStore'
+import { useUIStateStore } from '@/shell/uiStateStore'
 
 export const ALL_SOURCES = '__all__'
 export const LEVEL_ORDER: LogLevel[] = ['error', 'warn', 'info', 'debug']

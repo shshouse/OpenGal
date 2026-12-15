@@ -1,5 +1,5 @@
 import type { LLMConfig, Live2DModelConfig } from '../app/config'
-import type { RoleExampleTurn, RoleMode, RoleSummaryMeta } from '@core/role/types'
+import type { RoleExampleTurn, RoleMode, RoleSummaryMeta } from './types'
 import type { RoleAvatarRegion } from './avatar'
 
 export type { RoleAvatarRegion } from './avatar'

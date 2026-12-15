@@ -8,7 +8,7 @@ import {
   formatSummariesBlock,
   planBlockCompaction,
   rawEstimateTextTokens,
-} from '@core/context/cacheContext'
+} from '@shared/dialogue/cacheContext'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { getErrorMessage, isAbortError } from '@shared/app/errors'
 import type {
@@ -34,6 +34,7 @@ import {
   messageRowToChatMessage,
   saveChatMessages,
 } from '../memory/db'
+import { buildEnvBlock } from '@shared/presence/envBlock'
 import { getEnvSnapshot } from '../perception/envContext'
 import { getOwnedRoleCard, getRoleCard } from '../role/cardLoader'
 import { executeTool, getToolDefinitions } from '../tools'
@@ -85,17 +86,7 @@ function buildUserMessageContent(text: string, images?: string[]): ChatMessage['
 
 function formatCurrentEnvText(): string | undefined {
   try {
-    const env = getEnvSnapshot()
-    const now = new Date()
-    const hh = String(now.getHours()).padStart(2, '0')
-    const mm = String(now.getMinutes()).padStart(2, '0')
-    const parts = [`当前本地时间：${hh}:${mm}`]
-    if (env.game) {
-      parts.push(`对方正在运行游戏：${env.game.name}${env.game.fullscreen ? '（全屏）' : ''}`)
-    } else if (env.foreground?.title) {
-      parts.push(`对方当前前台窗口：${env.foreground.app} - ${env.foreground.title.slice(0, 80)}`)
-    }
-    return parts.join('\n')
+    return buildEnvBlock(getEnvSnapshot())
   } catch {
     return undefined
   }

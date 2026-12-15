@@ -4,13 +4,13 @@ import {
   assembleLifeTickFromPrefix,
   buildFrozenPrefixMessages,
   planBlockCompaction,
-} from '../../src/core/context/cacheContext'
-import { buildSharedPrefixLifeTail } from '../../src/core/harness/lifeLoop'
+} from '@shared/dialogue/cacheContext'
+import { buildSharedPrefixLifeTail } from '@shared/presence/lifeLoop'
 import {
   MEMORY_EXTRACTION_SYSTEM_PROMPT,
   parseExtractedMemoryCandidates,
-} from '../../src/core/memory/extractionPrompt'
-import { createDefaultRoleState } from '../../src/core/role/types'
+} from '@shared/memory/extractionPrompt'
+import { createDefaultRoleState } from '@shared/role/types'
 import { buildSystemPrompt } from '../../src/shared/role/prompt'
 import type { ChatMessage, RoleCard } from '../../src/shared/types'
 

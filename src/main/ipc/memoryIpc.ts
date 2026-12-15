@@ -38,6 +38,7 @@ import {
   summarySchema,
 } from '@shared/app/schemas'
 import { externalizeRoleMessage } from '../services/infra/media'
+import { replayPendingRoleMemories } from '../services/runtime/roleMemoryExtractor'
 import { handleValidated, handleValidatedWithEvent } from './validated'
 import { z } from 'zod'
 
@@ -179,7 +180,9 @@ export function registerMemoryIpc(): void {
         cancelId: 1,
       })
       if (response !== 0) throw new Error('已取消重建')
-      return rebuildMemory(roleId, confirm)
+      const cleared = await rebuildMemory(roleId, confirm)
+      await replayPendingRoleMemories(roleId)
+      return cleared
     },
   )
   handleValidated(IpcChannels.memory.freezeFact, [roleIdSchema, z.string().min(1)], (roleId, factId) =>

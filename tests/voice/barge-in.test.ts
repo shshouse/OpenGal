@@ -31,13 +31,13 @@ vi.mock('@/features/chat/chatStore', () => ({
 vi.mock('@/features/logs/logsStore', () => ({
   useLogsStore: { getState: () => ({ appendLocal: () => {} }) },
 }))
-vi.mock('@/features/live2d/live2dBus', () => ({
+vi.mock('@/stage/live2dBus', () => ({
   getLive2DModel: () => state.model,
   applyEmotion: () => {},
   notePerformanceActivity: () => {},
   playMotionGroup: () => {},
 }))
-vi.mock('@/features/director/directorWorker', () => ({
+vi.mock('@/features/speech/directorWorker', () => ({
   cancelDirectorPending: () => {
     state.directorCancels++
   },

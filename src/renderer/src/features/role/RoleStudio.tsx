@@ -1,0 +1,125 @@
+import * as React from 'react'
+import { PanelRightClose, PanelRightOpen } from 'lucide-react'
+import type { RoleCardEntry } from '@shared/types'
+import { Button } from '@/components/ui/button'
+import { MainHeader } from '@/shell/MainHeader'
+import { ROLE_STUDIO_SECTIONS } from '@/shell/sections'
+import { MemorySettings } from '@/features/settings/MemorySettings'
+import { useRoleStore } from '@/features/role/roleStore'
+import { PersonaPanel } from './PersonaPanel'
+import { RoleDiaryPanel } from './RoleDiaryPanel'
+import { RoleStatusPanel } from './RoleStatusPanel'
+import { RoleTracePanel } from './RoleTracePanel'
+import { RoleTransferPanel } from './RoleTransferPanel'
+
+interface Props {
+  role: RoleCardEntry | null
+  tab: string
+  stageOpen: boolean
+  reserveWindowControls: boolean
+  onToggleStage: () => void
+  onClose: () => void
+  onRoleDeleted: () => void
+  onOpenDisplaySettings: () => void
+  onOpenTtsSettings: () => void
+  onOpenModelSettings: () => void
+  avatarSrc?: string | null
+  onRequestAvatarSrc?: () => void
+}
+
+export function RoleStudio({
+  role,
+  tab,
+  stageOpen,
+  reserveWindowControls,
+  onToggleStage,
+  onClose,
+  onRoleDeleted,
+  onOpenDisplaySettings,
+  onOpenTtsSettings,
+  onOpenModelSettings,
+  avatarSrc,
+  onRequestAvatarSrc,
+}: Props): React.JSX.Element {
+  async function refreshRole(): Promise<void> {
+    await useRoleStore.getState().loadRoles(useRoleStore.getState().activeId)
+  }
+
+  if (!role) {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <MainHeader reserveWindowControls={reserveWindowControls}>
+          <h1 className="truncate text-sm font-semibold">角色档案</h1>
+        </MainHeader>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
+          <p className="text-sm text-muted-foreground">当前没有选中的角色</p>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            去创建角色
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const label = role.displayName ?? role.name
+  const sectionLabel =
+    ROLE_STUDIO_SECTIONS.find((section) => section.value === tab)?.label ?? '运行与状态'
+
+  return (
+    <div className="flex h-full min-w-0 flex-col bg-background">
+      <MainHeader
+        reserveWindowControls={reserveWindowControls}
+        actions={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onToggleStage}
+            title={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+            aria-label={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+          >
+            {stageOpen ? (
+              <PanelRightClose className="size-3.5" />
+            ) : (
+              <PanelRightOpen className="size-3.5" />
+            )}
+            舞台
+          </Button>
+        }
+      >
+        <h1 className="truncate text-sm font-semibold">
+          {label} · {sectionLabel}
+        </h1>
+      </MainHeader>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[780px] px-6 py-6">
+          {tab === 'diary' ? (
+            <RoleDiaryPanel key={role.id} role={role} />
+          ) : tab === 'trace' ? (
+            <RoleTracePanel key={role.id} role={role} />
+          ) : tab === 'persona' ? (
+            <PersonaPanel key={role.id} role={role} onSaved={() => void refreshRole()} />
+          ) : tab === 'memory' ? (
+            <MemorySettings key={role.id} roleId={role.id} />
+          ) : tab === 'transfer' ? (
+            <RoleTransferPanel
+              key={role.id}
+              role={role}
+              avatarSrc={avatarSrc}
+              onRequestAvatarSrc={onRequestAvatarSrc}
+              onAvatarSaved={() => void refreshRole()}
+              onDeleted={onRoleDeleted}
+              onOpenDisplaySettings={onOpenDisplaySettings}
+              onOpenTtsSettings={onOpenTtsSettings}
+              onOpenModelSettings={onOpenModelSettings}
+            />
+          ) : (
+            <RoleStatusPanel key={role.id} role={role} />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

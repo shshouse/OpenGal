@@ -3,7 +3,7 @@ import type { RoleCardEntry } from '@shared/types'
 import { pipelineBus } from '@/features/pipeline/pipelineBus'
 import { setActiveRoleCard as wireLLMWorkerRoleCard } from '@/features/pipeline/activeCard'
 import { useChatStore } from '@/features/chat/chatStore'
-import { getLive2DModel } from '@/features/live2d/live2dBus'
+import { getLive2DModel } from '@/stage/live2dBus'
 
 interface RoleState {
   list: RoleCardEntry[]

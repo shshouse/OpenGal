@@ -22,9 +22,9 @@ import type {
   ToolDefinition
 } from '@shared/types'
 import type { LogEntry } from '@shared/app/log'
-import type { DiscoveredModSummary } from '@core/mods/manifest'
-import type { LifeLogEntry, RoleMode, RoleStateSnapshot } from '@core/role/types'
-import type { WorkshopDraft } from '@core/workshop/types'
+import type { DiscoveredModSummary } from '@shared/extension/manifest'
+import type { LifeLogEntry, RoleMode, RoleStateSnapshot } from '@shared/role/types'
+import type { WorkshopDraft } from '@shared/extension/workshop'
 import type { RoleOutfitChange } from '@shared/role'
 import type { MateControl, MateStatePayload } from '@shared/ui/mate'
 import type { UIState, UIStatePatch } from '@shared/ui/uiState'

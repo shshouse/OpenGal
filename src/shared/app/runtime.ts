@@ -1,4 +1,4 @@
-import type { RoleMode, RoleStateSnapshot } from '../../core/role/types'
+import type { RoleMode, RoleStateSnapshot } from '../role/types'
 import type { ScreenPulse } from '../presence/screen'
 
 export interface IpcResult<T = unknown> {

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { assistantTextMatches } from './messageText'
 import type { ChatMessage, LLMDialogueItem, MessageContentPart } from '@shared/types'
-import type { ToolCallRecord } from '@/features/tools/toolCallsStore'
+import type { ToolCallRecord } from '@/features/chat/toolCallsStore'
 
 export interface StreamingSegment {
   item: LLMDialogueItem

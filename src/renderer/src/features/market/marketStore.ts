@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { MarketListResult, MarketMod } from '@shared/types'
-import { useUIStateStore } from '@/features/uiState/uiStateStore'
+import { useUIStateStore } from '@/shell/uiStateStore'
 
 interface MarketState {
   data: MarketListResult | null

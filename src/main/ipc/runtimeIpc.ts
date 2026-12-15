@@ -4,7 +4,7 @@ import { IpcChannels } from '@shared/app/ipc-channels'
 import { createBlankRoleSchema, roleAvatarSchema, roleExampleTurnSchema, roleIdSchema, roleModeSchema } from '@shared/app/schemas'
 import { getBackupRoot, getDataRoot } from '../services/infra/paths'
 import { clearLifeLogs, getRoleState, listLifeLogs, patchRoleState } from '../services/memory/db'
-import { scanMods } from '../services/mods/scanner'
+import { scanMods } from '../services/extension/modScanner'
 import { getOwnedRoleCard, listRoleTemplates } from '../services/role/cardLoader'
 import {
   deleteOwnedRole,
@@ -37,7 +37,7 @@ import {
   publishDraftToMikuMod,
   readDraftPortraitDataUrl,
   saveWorkshopDraft,
-} from '../services/workshop/roleWorkshop'
+} from '../services/role/workshop'
 import { handleValidated } from './validated'
 import { wrap } from './wrap'
 

@@ -59,19 +59,21 @@ OpenGal 的核心。不是“把聊天记录塞回去”，而是模拟人类记
 
 ```
 src/
-├── main/           # Electron 主进程
-│   ├── services/   # memoryDb（SQLite）、memoryStore（记忆业务）、LLM/TTS/ASR 适配
-│   └── ipc/        # IPC 注册
-├── preload/        # 桥接层（contextBridge API）
-├── renderer/       # React 前端
-│   └── src/features/
-│       ├── pipeline/   # 对话管线（director / llm / tts worker）
-│       ├── chat/       # 会话状态（增量同步 SQLite）
-│       ├── memory/     # 记忆快照与注入
-│       └── live2d/     # Live2D 舞台
-└── shared/         # 主/渲染/preload 共用的类型、协议与纯函数
-    ├── role/       # 角色卡类型、提示词、卡校验、运行状态
-    ├── presence/   # 主动开口与静默策略
+├── main/               # Electron 主进程
+│   ├── services/       # 会话内核(runtime)、独立角色库(memory)、角色资产(role)、扩展(extension)、语音(tts/asr)、设施(infra)
+│   ├── windows/        # 主窗口与桌宠窗口管理
+│   └── ipc/            # IPC 校验与路由注册
+├── preload/            # 桥接层（contextBridge 安全暴露 window.opengal）
+├── renderer/           # React 渲染进程
+│   └── src/
+│       ├── shell/      # 微信式三栏外壳与桌宠壳层
+│       ├── stage/      # 四档外观舞台（Live2D / Spine / 叠层差分立绘 / 整张立绘）
+│       ├── features/   # 按业务域共置面板与状态（chat / pipeline / role / speech / market / workshop / settings / logs）
+│       └── components/ # 通用原子 UI 控件（components/ui）
+└── shared/             # 主进程 / 渲染进程 / Preload 共用的纯净契约、Schema、提示词与策略（零原生 IO）
+scripts/                # 存储审计、记忆评测与模型打包运维脚本
+public/                 # 受 Git 追踪的应用图标静态资源
+resources/              # 本地大模型与语音运行依赖（Git 忽略）
 ```
 
 ## 路线图

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { McpSession } from '../../src/main/services/plugins/mcpHost'
-import { validateManifest } from '../../src/main/services/plugins/manifest'
+import { McpSession } from '../../src/main/services/extension/mcpHost'
+import { validateManifest } from '../../src/main/services/extension/pluginManifest'
 
 describe('plugin manifest', () => {
   it('接受合法清单与 network 权限', () => {

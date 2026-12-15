@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { detectSherpaKind, normalizeAsrMode } from '../../src/shared/asr/kinds'
-import { needsASRRestart } from '../../src/shared/asr/settings'
+import { detectSherpaKind, normalizeAsrMode } from '@shared/speech/asrKinds'
+import { needsASRRestart } from '@shared/speech/asrSettings'
 import type { ASRConfig } from '../../src/shared/types'
 
 const base = {

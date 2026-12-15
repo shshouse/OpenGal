@@ -1,10 +1,10 @@
+import fs from 'node:fs'
 import Store from 'electron-store'
 import { app, safeStorage } from 'electron'
 import type { AppConfig } from '@shared/types'
-import { toModUrl, getDataRoot, getPreferenceRoot } from '../infra/paths'
-import { resolveConfigDir } from './migration'
+import { toModUrl, getPreferenceRoot } from '../infra/paths'
 import { logBus } from '../infra/logBus'
-import { normalizeAsrEngine, normalizeAsrMode } from '../../../shared/asr/kinds'
+import { normalizeAsrEngine, normalizeAsrMode } from '@shared/speech/asrKinds'
 
 const defaultConfig: AppConfig = {
   uiLanguage: 'zh',
@@ -86,12 +86,10 @@ const defaultConfig: AppConfig = {
 
 let store: Store<Record<string, unknown>> | null = null
 
-// 配置是小型偏好：优先用户 AppData；首次启动把安装目录 data 里的旧配置复制过来。
 function configDir(): string {
-  const result = resolveConfigDir(getPreferenceRoot(), getDataRoot())
-  if (result.migrated) logBus.info('config', `配置已复制到 ${result.dir}（旧文件保留）`)
-  if (result.error) logBus.warn('config', `配置迁移失败，继续使用 ${result.dir}: ${result.error}`)
-  return result.dir
+  const dir = getPreferenceRoot()
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
 }
 
 function getStore(): Store<Record<string, unknown>> {

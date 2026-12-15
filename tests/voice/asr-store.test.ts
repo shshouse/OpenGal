@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   failStart: false,
 }))
 
-vi.mock('@/features/asr/micCapture', () => ({
+vi.mock('@/features/speech/micCapture', () => ({
   startMicCapture: async (rate: number, device?: string) => {
     state.microphones.push({ rate, device })
   },
@@ -31,8 +31,8 @@ vi.mock('@/features/asr/micCapture', () => ({
 }))
 
 describe('asrStore live settings', () => {
-  let store: typeof import('@/features/asr/asrStore')
-  let needsASRRestart: typeof import('@shared/asr/settings').needsASRRestart
+  let store: typeof import('@/features/speech/asrStore')
+  let needsASRRestart: typeof import('@shared/speech/asrSettings').needsASRRestart
   let pipelineBus: typeof import('@/features/pipeline/pipelineBus').pipelineBus
 
   beforeAll(async () => {
@@ -52,8 +52,8 @@ describe('asrStore live settings', () => {
         },
       },
     })
-    store = await import('@/features/asr/asrStore')
-    needsASRRestart = (await import('@shared/asr/settings')).needsASRRestart
+    store = await import('@/features/speech/asrStore')
+    needsASRRestart = (await import('@shared/speech/asrSettings')).needsASRRestart
     pipelineBus = (await import('@/features/pipeline/pipelineBus')).pipelineBus
   })
 

@@ -2,12 +2,12 @@ import { afterAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { isSafePublicHttpsUrl, validatePublishCompliance } from '../../src/core/workshop/types'
+import { isSafePublicHttpsUrl, validatePublishCompliance } from '@shared/extension/workshop'
 import {
   exportDraftAsModPack,
   finalizeWorkshopDraftToRole,
   saveWorkshopDraft,
-} from '../../src/main/services/workshop/roleWorkshop'
+} from '../../src/main/services/role/workshop'
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'og-workshop-test-'))
 const prevDataDir = process.env.OPENGAL_DATA_DIR
