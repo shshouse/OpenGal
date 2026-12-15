@@ -7,8 +7,16 @@ export interface MemoryDbLogger {
 export interface MessageRow {
   id?: number
   role_id: string
+  room_id?: string
   role: string
+  speaker_id?: string | null
+  speaker_name?: string | null
   content: string
+  attachments_json?: string | null
+  raw_performance?: string | null
+  emotion?: string | null
+  voice_rel_path?: string | null
+  voice_duration_ms?: number | null
   ts: number
   archived: number
   kind?: string
@@ -97,6 +105,10 @@ export interface MessageSearchOptions {
 
 
 export interface SummaryRow {
+  id?: number
+  room_id?: string
+  from_msg_id?: number | null
+  to_msg_id?: number | null
   start_ts: number
   end_ts: number
   text: string

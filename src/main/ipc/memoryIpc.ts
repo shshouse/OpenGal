@@ -1,6 +1,5 @@
 import { BrowserWindow, dialog } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
-import type { ChatMessage } from '@shared/types'
 import {
   loadFacts,
   loadStories,
@@ -19,6 +18,7 @@ import {
 import {
   memoryDbReady,
   listUnarchivedMessages,
+  messageRowToChatMessage,
   saveChatMessages,
   replaceUnarchivedMessages,
   updateMessageTranslation,
@@ -37,7 +37,7 @@ import {
   memoryEntitySchema,
   summarySchema,
 } from '@shared/app/schemas'
-import { externalizeRoleMessage, hydrateRoleMessageUrls } from '../services/infra/media'
+import { externalizeRoleMessage } from '../services/infra/media'
 import { handleValidated, handleValidatedWithEvent } from './validated'
 import { z } from 'zod'
 
@@ -47,48 +47,9 @@ const translationTargetSchema = z.object({
 })
 
 export function registerMemoryIpc(): void {
-  const rowToChatMessage = (
-    roleId: string,
-    row: {
-      id?: number
-      role: string
-      content: string
-      ts?: number
-      client_id?: string | null
-      translation?: string | null
-      translation_lang?: string | null
-    },
-  ): ChatMessage => {
-    try {
-      const parsed = JSON.parse(row.content) as unknown
-      const base =
-        parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'role' in (parsed as Record<string, unknown>)
-          ? (parsed as ChatMessage)
-          : { role: row.role as ChatMessage['role'], content: parsed as ChatMessage['content'] }
-      return hydrateRoleMessageUrls(roleId, {
-        ...base,
-        dbId: row.id,
-        ts: row.ts,
-        ...(row.client_id ? { clientId: row.client_id } : {}),
-        ...(row.translation ? { translation: row.translation } : {}),
-        ...(row.translation_lang ? { translationLang: row.translation_lang } : {}),
-      } as ChatMessage)
-    } catch {
-      return {
-        role: row.role as ChatMessage['role'],
-        content: row.content,
-        dbId: row.id,
-        ts: row.ts,
-        ...(row.client_id ? { clientId: row.client_id } : {}),
-        ...(row.translation ? { translation: row.translation } : {}),
-        ...(row.translation_lang ? { translationLang: row.translation_lang } : {}),
-      } as ChatMessage
-    }
-  }
-
   handleValidated(IpcChannels.chatHistory.load, [roleIdSchema], async (roleId) => {
     await memoryDbReady()
-    return listUnarchivedMessages(roleId).map((row) => rowToChatMessage(roleId, row))
+    return listUnarchivedMessages(roleId).map((row) => messageRowToChatMessage(roleId, row))
   })
   handleValidated(
     IpcChannels.chatHistory.append,
@@ -104,17 +65,27 @@ export function registerMemoryIpc(): void {
     (roleId, messages) => {
       replaceUnarchivedMessages(
         roleId,
-        messages.map((m) => ({
-          id: m.dbId,
-          role_id: roleId,
-          role: m.role,
-          content: JSON.stringify(externalizeRoleMessage(roleId, m)),
-          ts: m.ts ?? Date.now(),
-          archived: 0,
-          client_id: m.clientId ?? null,
-          translation: m.translation ?? null,
-          translation_lang: m.translationLang ?? null,
-        })),
+        messages.map((m) => {
+          const clean = externalizeRoleMessage(roleId, m)
+          return {
+            id: clean.dbId,
+            role_id: roleId,
+            room_id: clean.roomId ?? 'direct',
+            role: clean.role,
+            speaker_id: clean.speakerId ?? null,
+            speaker_name: clean.speakerName ?? null,
+            content: typeof clean.content === 'string' ? clean.content : JSON.stringify(clean.content),
+            raw_performance: clean.rawPerformance ?? null,
+            emotion: clean.emotion ?? null,
+            voice_rel_path: clean.voiceRelPath ?? null,
+            voice_duration_ms: clean.voiceDurationMs ?? null,
+            ts: clean.ts ?? Date.now(),
+            archived: 0,
+            client_id: clean.clientId ?? null,
+            translation: clean.translation ?? null,
+            translation_lang: clean.translationLang ?? null,
+          }
+        }),
       )
       return true
     },

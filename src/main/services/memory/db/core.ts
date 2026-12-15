@@ -127,15 +127,13 @@ function ensureDataRoot(): string {
 }
 
 function readCardIdInDir(dir: string): string | null {
-  for (const fileName of ['opengal.json', 'role.json', 'character.json']) {
-    const full = path.join(dir, fileName)
-    if (!fs.existsSync(full)) continue
-    try {
-      const parsed = JSON.parse(fs.readFileSync(full, 'utf-8')) as { id?: unknown }
-      if (typeof parsed.id === 'string' && parsed.id.trim()) return parsed.id.trim()
-    } catch {
-      continue
-    }
+  const full = path.join(dir, 'opengal.json')
+  if (!fs.existsSync(full)) return null
+  try {
+    const parsed = JSON.parse(fs.readFileSync(full, 'utf-8')) as { id?: unknown }
+    if (typeof parsed.id === 'string' && parsed.id.trim()) return parsed.id.trim()
+  } catch {
+    return null
   }
   return null
 }
@@ -242,19 +240,41 @@ function backupBeforeSchemaUpgrade(port: NodeSqlitePort, folderName: string, fro
   }
 }
 
-function ensureMessageColumns(port: NodeSqlitePort): void {
-  const cols = new Set(
+function ensureSchemaColumns(port: NodeSqlitePort): void {
+  const msgCols = new Set(
     port.query<{ name: string }>('PRAGMA table_info(messages)').map((col) => col.name),
   )
-  if (cols.size === 0) return
-  port.transaction(() => {
-    if (!cols.has('client_id')) port.exec('ALTER TABLE messages ADD COLUMN client_id TEXT')
-    if (!cols.has('translation')) port.exec('ALTER TABLE messages ADD COLUMN translation TEXT')
-    if (!cols.has('translation_lang')) port.exec('ALTER TABLE messages ADD COLUMN translation_lang TEXT')
-    port.exec(
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client_id ON messages(client_id) WHERE client_id IS NOT NULL',
-    )
-  })
+  if (msgCols.size > 0) {
+    port.transaction(() => {
+      if (!msgCols.has('room_id')) port.exec("ALTER TABLE messages ADD COLUMN room_id TEXT NOT NULL DEFAULT 'direct'")
+      if (!msgCols.has('speaker_id')) port.exec('ALTER TABLE messages ADD COLUMN speaker_id TEXT')
+      if (!msgCols.has('speaker_name')) port.exec('ALTER TABLE messages ADD COLUMN speaker_name TEXT')
+      if (!msgCols.has('attachments_json')) port.exec('ALTER TABLE messages ADD COLUMN attachments_json TEXT')
+      if (!msgCols.has('raw_performance')) port.exec('ALTER TABLE messages ADD COLUMN raw_performance TEXT')
+      if (!msgCols.has('emotion')) port.exec('ALTER TABLE messages ADD COLUMN emotion TEXT')
+      if (!msgCols.has('voice_rel_path')) port.exec('ALTER TABLE messages ADD COLUMN voice_rel_path TEXT')
+      if (!msgCols.has('voice_duration_ms')) port.exec('ALTER TABLE messages ADD COLUMN voice_duration_ms INTEGER')
+      if (!msgCols.has('client_id')) port.exec('ALTER TABLE messages ADD COLUMN client_id TEXT')
+      if (!msgCols.has('translation')) port.exec('ALTER TABLE messages ADD COLUMN translation TEXT')
+      if (!msgCols.has('translation_lang')) port.exec('ALTER TABLE messages ADD COLUMN translation_lang TEXT')
+      port.exec('CREATE INDEX IF NOT EXISTS idx_msg_room_archived_ts ON messages(room_id, archived, ts, id)')
+      port.exec(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client_id ON messages(client_id) WHERE client_id IS NOT NULL',
+      )
+    })
+  }
+
+  const sumCols = new Set(
+    port.query<{ name: string }>('PRAGMA table_info(summaries)').map((col) => col.name),
+  )
+  if (sumCols.size > 0) {
+    port.transaction(() => {
+      if (!sumCols.has('room_id')) port.exec("ALTER TABLE summaries ADD COLUMN room_id TEXT NOT NULL DEFAULT 'direct'")
+      if (!sumCols.has('from_msg_id')) port.exec('ALTER TABLE summaries ADD COLUMN from_msg_id INTEGER')
+      if (!sumCols.has('to_msg_id')) port.exec('ALTER TABLE summaries ADD COLUMN to_msg_id INTEGER')
+      port.exec('CREATE INDEX IF NOT EXISTS idx_summaries_room_created ON summaries(room_id, created_at, id)')
+    })
+  }
 }
 
 function verifyAndMigrateHandle(port: NodeSqlitePort, folderName: string): void {
@@ -281,11 +301,11 @@ function verifyAndMigrateHandle(port: NodeSqlitePort, folderName: string): void 
 
   if (existingVersion > 0 && existingVersion < ROLE_DB_SCHEMA_VERSION) {
     backupBeforeSchemaUpgrade(port, folderName, existingVersion)
-    ensureMessageColumns(port)
+    ensureSchemaColumns(port)
   }
 
   port.exec(ROLE_DB_SCHEMA)
-  ensureMessageColumns(port)
+  ensureSchemaColumns(port)
 
   const indexed = new Set(port.query<{ rowid: number }>('SELECT rowid FROM messages_fts').map((r) => Number(r.rowid)))
   const pending = port

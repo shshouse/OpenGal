@@ -19,7 +19,10 @@ export interface DiscoveredModSummary {
   color?: string
   language?: string
   performanceMode?: string
+  hasAppearance: boolean
   hasVoice: boolean
+  voiceEngine?: string
+  emotionCount: number
 }
 
 type Obj = Record<string, unknown>
@@ -67,15 +70,23 @@ export function detectModManifest(
     }
   }
 
-  if (isObject(raw.persona) && isObject(raw.performance)) {
+  const performanceObj = isObject(raw.performance) ? raw.performance : null
+  const performanceMode = performanceObj ? str(performanceObj.mode) || undefined : undefined
+  const hasAppearance = Boolean(performanceMode && performanceMode !== 'none')
+
+  if (isObject(raw.persona)) {
     capabilities.add('role-template')
-  }
-  if (isObject(raw.performance) && !isObject(raw.persona)) {
+    if (hasAppearance) capabilities.add('appearance')
+  } else if (hasAppearance) {
     capabilities.add('appearance')
   }
-  if (isObject(raw.voice)) {
+
+  const voiceObj = isObject(raw.voice) ? raw.voice : null
+  const voiceEngine = voiceObj ? str(voiceObj.engine) || undefined : undefined
+  if (voiceObj && voiceEngine !== 'none') {
     capabilities.add('voice')
   }
+
   if (isObject(raw.contributions)) {
     const servers = raw.contributions.mcpServers
     if (Array.isArray(servers) && servers.length > 0) {
@@ -102,7 +113,19 @@ export function detectModManifest(
     : []
   const color = str(raw.color) || undefined
   const language = str(raw.language) || undefined
-  const performanceMode = isObject(raw.performance) ? str(raw.performance.mode) || undefined : undefined
+
+  const emotionSet = new Set<string>()
+  if (isObject(raw.resources) && Array.isArray(raw.resources.expressions)) {
+    for (const e of raw.resources.expressions) {
+      if (typeof e === 'string' && e.trim()) emotionSet.add(e.trim())
+    }
+  }
+  if (performanceObj && isObject(performanceObj.layeredSprite) && isObject(performanceObj.layeredSprite.expressions)) {
+    for (const k of Object.keys(performanceObj.layeredSprite.expressions)) emotionSet.add(k)
+  }
+  if (voiceObj && isObject(voiceObj.emotions)) {
+    for (const k of Object.keys(voiceObj.emotions)) emotionSet.add(k)
+  }
 
   return {
     id,
@@ -116,6 +139,9 @@ export function detectModManifest(
     ...(color ? { color } : {}),
     ...(language ? { language } : {}),
     ...(performanceMode ? { performanceMode } : {}),
+    hasAppearance,
     hasVoice: capabilities.has('voice'),
+    ...(voiceEngine ? { voiceEngine } : {}),
+    emotionCount: emotionSet.size,
   }
 }

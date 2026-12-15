@@ -33,7 +33,7 @@ export type TTSLanguage =
 
 export interface TTSConfig {
   enabled: boolean
-  provider: 'gpt-sovits' | 'genie'
+  provider: 'gpt-sovits' | 'genie' | 'openai-tts'
   baseURL: string
   gptModelRelPath: string
   sovitsModelRelPath: string
@@ -45,6 +45,9 @@ export interface TTSConfig {
   outputLanguage: TTSLanguage
   speedFactor: number
   textSplitMethod: string
+  cloudApiKey?: string
+  cloudModel?: string
+  cloudVoice?: string
 }
 
 export interface ASRConfig {

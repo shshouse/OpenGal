@@ -166,6 +166,9 @@ export function readConfig(): AppConfig {
   merged.asr.mode = normalizeAsrMode(merged.asr.mode as string)
   merged.systemLocale = app.getPreferredSystemLanguages()[0] || app.getLocale()
   merged.llm.apiKey = decryptSecret(merged.llm.apiKey)
+  if (typeof merged.tts.cloudApiKey === 'string') {
+    merged.tts.cloudApiKey = decryptSecret(merged.tts.cloudApiKey)
+  }
   merged.tools.webSearch.tavilyKey = decryptSecret(merged.tools.webSearch.tavilyKey)
   // 缺键时不要制造 undefined 属性：writeConfig 是整对象写回，conf 见到顶层 undefined 会抛错
   if (merged.llmPresets) {
@@ -208,6 +211,12 @@ export function writeConfig(patch: Partial<AppConfig>): AppConfig {
   const persisted: Record<string, unknown> = {
     ...next,
     llm: { ...next.llm, apiKey: encryptSecret(next.llm.apiKey) },
+    tts: {
+      ...next.tts,
+      ...(typeof next.tts.cloudApiKey === 'string'
+        ? { cloudApiKey: encryptSecret(next.tts.cloudApiKey) }
+        : {}),
+    },
     tools: {
       ...next.tools,
       webSearch: { ...next.tools.webSearch, tavilyKey: encryptSecret(next.tools.webSearch.tavilyKey) },

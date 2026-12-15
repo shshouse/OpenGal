@@ -1,9 +1,12 @@
+import {
+  assembleChatTurnMessages,
+  buildFrozenPrefixMessages,
+} from '@core/context/cacheContext'
 import { buildDynamicContextBlock, buildSystemPrompt } from '@shared/role/prompt'
 import { SpeechStreamParser, extractAssistantDisplayText } from '@shared/dialogue/protocol'
 import { isRoleRunning } from '@shared/role/runtime'
 import { SCREEN_FALLBACK_MARKER, SCREEN_FRAME_MARKER, SCREEN_SHEET_MARKER } from '@shared/presence/screen'
 import { useRoleRuntimeStore } from '@/features/role/roleRuntimeStore'
-import { packContext, type ContextItem } from './contextAssembler'
 import type { ChatMessage, LLMDialogueItem, MessageContentPart, ToolCall, ToolDefinition } from '@shared/types'
 import type { LLMDialogMessage, UserInputMessage } from '@shared/dialogue/messages'
 import { useChatStore } from '@/features/chat/chatStore'
@@ -15,8 +18,15 @@ import { getMemorySnapshot, setMemorySnapshot } from '@/features/memory/snapshot
 import { pipelineBus } from '@/features/pipeline/pipelineBus'
 import { getActiveRoleCard } from '@/features/pipeline/activeCard'
 import { useRoleStore } from '@/features/role/roleStore'
-import { calibratePromptTokens, computeContextUsage, estimateTokens, messageText, promptRawTokens, type ContextUsage } from './llmContext'
-import { compressHistory, getCachedSummariesText } from './llmCompression'
+import {
+  computeContextUsage,
+  estimateTokens,
+  messageText,
+  promptRawTokens,
+  recordPromptUsage,
+  type ContextUsage,
+} from './llmContext'
+import { compactHistoryByStep, getCachedSummariesText } from './llmCompression'
 import { fetchEnvBlock } from './llmEnv'
 import { getErrorMessage } from '@shared/app/errors'
 
@@ -53,21 +63,37 @@ export function getLastRawResponse(): string {
   return accumulatedRaw
 }
 
-/** 角色自带的 sprite 表情优先；Live2D 角色的表情来自模型定义 */
-function resolveEmotions(cardId: string | null | undefined): string[] {
+/** 优先采用磁盘静态解析出的确定性表情与动作，彻底隔离前端立绘抽屉展开/收起对 System Prompt 前缀的影响 */
+function resolveStaticCapabilities(cardId: string | null | undefined): {
+  expressions: string[]
+  motions: string[]
+  motionLabels?: Record<string, string>
+} {
   const entry = useRoleStore.getState().list.find((item) => item.id === cardId)
+  if (entry?.staticCapabilities) {
+    return {
+      expressions: entry.staticCapabilities.expressions,
+      motions: entry.staticCapabilities.motions,
+      motionLabels: entry.staticCapabilities.motionLabels,
+    }
+  }
   const fromSprite = Object.keys(entry?.spriteFrames?.emotions ?? {})
-  return fromSprite.length ? fromSprite : getAvailableExpressions()
+  return {
+    expressions: fromSprite.length ? fromSprite : getAvailableExpressions(),
+    motions: getAvailableMotionGroups(),
+  }
 }
 
 export function getContextUsage(): ContextUsage | null {
   const card = getActiveRoleCard()
   if (!card) return null
   const history = useChatStore.getState().messages
-  const motionGroups = getAvailableMotionGroups()
-  const emotions = resolveEmotions(card?.id)
+  const caps = resolveStaticCapabilities(card.id)
   const memoryBlock = getMemorySnapshot(card.id) ?? undefined
-  const systemContent = buildSystemPrompt(card, motionGroups, memoryBlock, false, emotions)
+  const systemContent = buildSystemPrompt(card, caps.motions, undefined, true, caps.expressions, {
+    omitDynamic: true,
+    motionLabels: caps.motionLabels,
+  })
   return computeContextUsage(systemContent, memoryBlock, history, resolveTurnBudget(), getCachedSummariesText())
 }
 
@@ -166,13 +192,14 @@ export function startLLMWorker(): () => void {
     const turnStartedAt = Date.now()
     void window.opengal.runtime?.notifyUserActivity?.(card.id)?.catch(() => {})
     const history = useChatStore.getState().messages
-    const motionGroups = getAvailableMotionGroups()
-    const [memoryBlock, toolsResp, stateResp] = await Promise.all([
+    const caps = resolveStaticCapabilities(card.id)
+    const [memoryBlock, toolsResp, stateResp, envMsg] = await Promise.all([
       fetchRelevantMemory(card.id, userText),
       window.opengal.tools.list(),
       window.opengal.role.getState
         ? window.opengal.role.getState(card.id).catch(() => null)
         : Promise.resolve(null),
+      fetchEnvBlock(),
     ])
     if (stale()) return
     const tools: ToolDefinition[] = toolsResp.success && toolsResp.data ? toolsResp.data : []
@@ -188,69 +215,55 @@ export function startLLMWorker(): () => void {
       motion: live.motion,
       speaking: isSpeaking(),
     }
-    // 稳定部分：角色设定、规则、格式、动作菜单。每轮保持不变，才能命中前缀缓存。
     const systemContent = buildSystemPrompt(
       card,
-      motionGroups,
+      caps.motions,
       undefined,
       tools.length > 0,
-      resolveEmotions(card?.id),
-      { omitDynamic: true },
+      caps.expressions,
+      { omitDynamic: true, motionLabels: caps.motionLabels },
     )
-    // 易变部分：自身状态、皮套状态、记忆简报。放到历史之后，避免改动前面的前缀。
-    const dynamicContext = buildDynamicContextBlock({ selfState, stage, memoryBlock: memoryBlock ?? undefined })
-    const compressedHistory = await compressHistory(
+    const compacted = await compactHistoryByStep(
       card.id,
       history,
       resolveTurnBudget(),
       estimateTokens(systemContent),
       stale,
     )
-
-    const envMsg = await fetchEnvBlock()
-    const contextItems: ContextItem[] = [
-      { id: 'system', message: { role: 'system', content: systemContent }, priority: 1000 },
-    ]
-    // 历史紧跟在稳定提示之后：这一段在轮次之间不会变，最容易被缓存复用
-    sanitizeHistoryForLLM(compressedHistory).forEach((message, index) => {
-      contextItems.push({
-        id: `history-${index}`,
-        message,
-        // 摘要段代表更长的历史，优先于任何单条原文；原文越新优先级越高
-        priority: message.contextTag === 'summary' ? 700 : 100 + index,
-      })
-    })
-    if (envMsg) {
-      contextItems.push({ id: 'env', message: { ...envMsg, contextTag: 'env' }, priority: 800 })
-    }
-    if (dynamicContext) {
-      contextItems.push({
-        id: 'runtime',
-        message: { role: 'system', content: dynamicContext, contextTag: 'state' },
-        priority: 850,
-      })
-    }
-    if (systemPrompt) {
-      contextItems.push({
-        id: 'intent',
-        message: { role: 'user', content: systemPrompt, contextTag: 'intent' },
-        priority: 950,
-      })
-    }
     if (stale()) return
-    const packed = packContext(contextItems, resolveTurnBudget(), (message) =>
-      estimateTokens(messageText(message)),
-    )
-    if (packed.droppedIds.length > 0) {
-      useLogsStore
-        .getState()
-        .appendLocal(
-          'warn',
-          'context',
-          `上下文预算不足，丢弃 ${packed.droppedIds.length} 段：${packed.droppedIds.slice(0, 6).join(', ')}${packed.droppedIds.length > 6 ? '…' : ''}`,
-        )
-    }
-    let messagesForLLM: ChatMessage[] = packed.messages
+
+    const envText = envMsg ? messageText(envMsg) : undefined
+    const dynamicContext = buildDynamicContextBlock({
+      envText,
+      selfState,
+      stage,
+      memoryBlock: memoryBlock ?? undefined,
+    })
+
+    // 若主动搭话（systemPrompt intent）触发，本轮末条为 intent；否则拆分历史中刚追加的最新 user 消息放到动态尾块之后
+    const hasTrailingUser =
+      !systemPrompt &&
+      compacted.history.length > 0 &&
+      compacted.history[compacted.history.length - 1]?.role === 'user'
+    const priorHistory = hasTrailingUser
+      ? compacted.history.slice(0, -1)
+      : compacted.history
+    const latestUserMessage: ChatMessage = systemPrompt
+      ? { role: 'user', content: systemPrompt, contextTag: 'intent' }
+      : hasTrailingUser
+        ? compacted.history[compacted.history.length - 1]!
+        : { role: 'user', content: userText }
+
+    const frozenPrefix = buildFrozenPrefixMessages({
+      staticSystemPrompt: systemContent,
+      summaryTexts: compacted.summaryTexts,
+      priorHistory,
+    })
+    let messagesForLLM: ChatMessage[] = assembleChatTurnMessages({
+      frozenPrefix,
+      dynamicTail: dynamicContext,
+      latestUserMessage,
+    })
 
     pendingPromptRawTokens = promptRawTokens(messagesForLLM)
     const firstResult = await runStreamRoundWithRetry(messagesForLLM, tools, stale)
@@ -407,7 +420,7 @@ export function startLLMWorker(): () => void {
         return
       }
       const data = nonStream.data!
-      calibratePromptTokens(data.usage?.promptTokens, roundRawTokens)
+      if (data.usage) recordPromptUsage(data.usage, roundRawTokens)
       const assistantContent = data.content || ''
       const toolCalls = data.toolCalls
 
@@ -536,7 +549,7 @@ export function startLLMWorker(): () => void {
         pipelineBus.emit('llm:reasoning', { delta: event.delta, accumulated: accumulatedReasoning })
         break
       case 'usage':
-        calibratePromptTokens(event.usage.promptTokens, pendingPromptRawTokens)
+        recordPromptUsage(event.usage, pendingPromptRawTokens)
         pendingPromptRawTokens = 0
         break
       case 'error':
@@ -628,26 +641,6 @@ export function stopLLMWorker(): void {
   unsubscribers = []
   bound = false
   currentStreamId = null
-}
-
-function sanitizeHistoryForLLM(messages: ChatMessage[]): ChatMessage[] {
-  const hasImages = (m: ChatMessage): boolean =>
-    Array.isArray(m.content) &&
-    m.content.some((p) => p.type === 'image_url')
-  let lastImageIdx = -1
-  messages.forEach((m, i) => {
-    if (m.role === 'user' && hasImages(m)) lastImageIdx = i
-  })
-  return messages.map((m, i) => {
-    if (m.role !== 'user' || !Array.isArray(m.content)) return m
-    if (i === lastImageIdx) return m
-    const parts = m.content
-    const texts = parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text)
-    const imageCount = parts.filter((p) => p.type === 'image_url').length
-    const marker = imageCount > 0 ? `[图片×${imageCount}]` : ''
-    const text = [...texts, marker].filter(Boolean).join('\n')
-    return { ...m, content: text }
-  })
 }
 
 function toDialogMessage(item: LLMDialogueItem, turnStartedAt: number): LLMDialogMessage {

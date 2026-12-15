@@ -1,12 +1,12 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { getAttachmentsRoot, modUrlToAbsPath, toAttachmentUrl, toRoleUrl } from './paths'
+import { modUrlToAbsPath } from './paths'
 import { resolveRoleDbDir } from '../memory/db/core'
 
-export const ATTACHMENT_PREFIX = 'opengal://attachments/'
 export const SELF_ATTACHMENT_PREFIX = 'opengal://self-attachments/'
-const ROLE_ATTACHMENT_URL_RE = /"opengal:\/\/(?:attachments|roles)\/([^"]+)"/g
+export const SELF_VOICE_PREFIX = 'opengal://self-voices/'
+const ROLE_ASSET_URL_RE = /"opengal:\/\/roles\/([^"]+)"/g
 
 const DATA_URL_RE = /data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)/g
 const MAX_BYTES = 24 * 1024 * 1024
@@ -31,8 +31,9 @@ function writeAttachment(bytes: Buffer, ext: string, root: string): string {
 
 export function externalizeDataUrls(
   json: string,
-  root = getAttachmentsRoot(),
-  buildUrl: (fileName: string) => string = toAttachmentUrl,
+  root: string,
+  buildUrl: (fileName: string) => string = (fileName) =>
+    `${SELF_ATTACHMENT_PREFIX}${encodeURIComponent(fileName)}`,
 ): string {
   if (!json.includes('data:image/')) return json
   return json.replace(DATA_URL_RE, (whole, ext: string, base64: string) => {
@@ -46,18 +47,28 @@ export function externalizeDataUrls(
   })
 }
 
-export function externalizeMessage<T>(message: T, root = getAttachmentsRoot()): T {
+export function externalizeMessage<T>(message: T, root: string): T {
   const json = JSON.stringify(message)
-  const next = externalizeDataUrls(json, root, toAttachmentUrl)
+  const next = externalizeDataUrls(json, root)
   return next === json ? message : (JSON.parse(next) as T)
 }
 
-/** 角色消息图片写入该角色专属目录，库内只存去目录名的相对引用，目录重命名或迁移图片不失效 */
+function roleAssetUrlFromRolesRoot(rolesRoot: string, absPath: string): string {
+  const rel = path.relative(rolesRoot, absPath).replace(/\\/g, '/')
+  const encoded = rel
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+  return `opengal://roles/${encoded}`
+}
+
+/** 角色消息图片全部落入该角色专属目录 data/roles/<角色>/attachments */
 export function externalizeRoleMessage<T>(roleId: string, message: T): T {
   const { roleDir } = resolveRoleDbDir(roleId)
+  const rolesRoot = path.dirname(roleDir)
   const attachDir = path.join(roleDir, 'attachments')
   let json = JSON.stringify(message)
-  const roleUrlPrefix = `${toRoleUrl(attachDir)}/`
+  const roleUrlPrefix = `${roleAssetUrlFromRolesRoot(rolesRoot, attachDir)}/`
   if (json.includes(roleUrlPrefix)) {
     json = json.split(roleUrlPrefix).join(SELF_ATTACHMENT_PREFIX)
   }
@@ -71,11 +82,46 @@ export function externalizeRoleMessage<T>(roleId: string, message: T): T {
 
 export function hydrateRoleMessageUrls<T>(roleId: string, message: T): T {
   const json = JSON.stringify(message)
-  if (!json.includes(SELF_ATTACHMENT_PREFIX)) return message
+  if (!json.includes(SELF_ATTACHMENT_PREFIX) && !json.includes(SELF_VOICE_PREFIX)) return message
   const { roleDir } = resolveRoleDbDir(roleId)
-  const roleAttachPrefix = `${toRoleUrl(path.join(roleDir, 'attachments'))}/`
-  const next = json.split(SELF_ATTACHMENT_PREFIX).join(roleAttachPrefix)
+  const rolesRoot = path.dirname(roleDir)
+  const roleAttachPrefix = `${roleAssetUrlFromRolesRoot(rolesRoot, path.join(roleDir, 'attachments'))}/`
+  const roleVoicePrefix = `${roleAssetUrlFromRolesRoot(rolesRoot, roleDir)}/`
+  const next = json
+    .split(SELF_ATTACHMENT_PREFIX)
+    .join(roleAttachPrefix)
+    .split(SELF_VOICE_PREFIX)
+    .join(roleVoicePrefix)
   return JSON.parse(next) as T
+}
+
+export function writeRoleVoiceFile(
+  roleId: string,
+  bytes: Uint8Array,
+  ext: 'ogg' | 'wav' = 'ogg',
+  now = new Date(),
+): string {
+  const { roleDir } = resolveRoleDbDir(roleId)
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const hash = crypto.createHash('sha1').update(bytes).digest('hex')
+  const relPath = `voices/${month}/${hash}.${ext}`
+  const absFile = path.join(roleDir, relPath)
+  if (!fs.existsSync(absFile)) {
+    fs.mkdirSync(path.dirname(absFile), { recursive: true })
+    fs.writeFileSync(absFile, bytes)
+  }
+  return relPath
+}
+
+export function resolveRoleVoiceUrl(roleId: string, voiceRelPath: string | null | undefined): string | undefined {
+  if (!voiceRelPath) return undefined
+  const normalized = voiceRelPath.replace(/\\/g, '/').replace(/^\/+/, '')
+  if (!normalized || normalized.split('/').includes('..')) return undefined
+  const { roleDir } = resolveRoleDbDir(roleId)
+  const absFile = path.resolve(roleDir, normalized)
+  const base = path.resolve(roleDir)
+  if (!absFile.startsWith(base + path.sep) || !fs.existsSync(absFile)) return undefined
+  return roleAssetUrlFromRolesRoot(path.dirname(roleDir), absFile)
 }
 
 async function readFileAsDataUrl(file: string): Promise<string | null> {
@@ -104,10 +150,10 @@ export async function inlineAttachments<T>(
   if (!json.includes('opengal://')) return value
 
   if (root) {
-    const legacyRe = new RegExp(`"${ATTACHMENT_PREFIX}([^"]+)"`, 'g')
+    const selfRe = new RegExp(`"${SELF_ATTACHMENT_PREFIX}([^"]+)"`, 'g')
     const names = [
       ...new Set(
-        [...json.matchAll(legacyRe)].map((m) => m[1]).filter((n): n is string => Boolean(n)),
+        [...json.matchAll(selfRe)].map((m) => m[1]).filter((n): n is string => Boolean(n)),
       ),
     ]
     const replacements = new Map<string, string>()
@@ -119,7 +165,7 @@ export async function inlineAttachments<T>(
     )
     if (replacements.size === 0) return value
     const next = json.replace(
-      legacyRe,
+      selfRe,
       (whole, encoded: string) => replacements.get(encoded) ?? whole,
     )
     return next === json ? value : (JSON.parse(next) as T)
@@ -127,7 +173,7 @@ export async function inlineAttachments<T>(
 
   const urls = [
     ...new Set(
-      [...json.matchAll(ROLE_ATTACHMENT_URL_RE)].map((m) => m[0].slice(1, -1)),
+      [...json.matchAll(ROLE_ASSET_URL_RE)].map((m) => m[0].slice(1, -1)),
     ),
   ]
   if (urls.length === 0) return value

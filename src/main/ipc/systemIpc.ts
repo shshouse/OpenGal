@@ -87,6 +87,8 @@ export function registerSystemIpc(windows: WindowManager): void {
     }),
   )
 
+  ipcMain.handle(IpcChannels.mate.isOpen, () => wrap(() => windows.isMateOpen()))
+
   ipcMain.handle(IpcChannels.window.minimize, () => {
     windows.minimizeMain()
   })

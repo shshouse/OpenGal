@@ -15,9 +15,42 @@ const COPY_SKIP_ENTRIES = new Set([
   'memory.db-shm',
   'logs',
   'attachments',
+  'voices',
+  META_FILE,
   SUMMARY_FILE,
 ])
-const LF = String.fromCharCode(10)
+
+const HARDLINK_ASSET_EXTS = new Set([
+  '.onnx',
+  '.bin',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.moc3',
+  '.skel',
+  '.wav',
+  '.ogg',
+  '.opus',
+  '.mp3',
+  '.flac',
+])
+
+export const FORBIDDEN_MOD_FILE_EXTS = new Set([
+  '.ckpt',
+  '.pth',
+  '.pt',
+  '.pkl',
+  '.pickle',
+  '.exe',
+  '.dll',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.vbs',
+  '.msi',
+])
 
 export interface RoleMeta {
   roleId?: string
@@ -26,8 +59,11 @@ export interface RoleMeta {
   templateVersion: string | null
   displayName: string
   mode?: RoleMode
+  archiveType?: 'role-instance-backup'
   createdAt: string
 }
+
+const LF = String.fromCharCode(10)
 
 export interface RoleFolder {
   name: string
@@ -99,7 +135,7 @@ function existingRoleIds(dataRoot: string): Set<string> {
   const ids = new Set<string>()
   for (const folder of listRoleFolders(dataRoot)) {
     ids.add(folder.name)
-    for (const fileName of ['opengal.json', 'role.json', META_FILE]) {
+    for (const fileName of ['opengal.json', META_FILE]) {
       const full = path.join(folder.rootPath, fileName)
       if (!fs.existsSync(full)) continue
       try {
@@ -136,19 +172,13 @@ function patchMaterializedCardFile(
   patch: { id: string; displayName: string; mode?: RoleMode },
 ): void {
   const manifestPath = path.join(roleDir, 'opengal.json')
-  const cardPath = path.join(roleDir, 'role.json')
-  const targetFile = fs.existsSync(manifestPath)
-    ? manifestPath
-    : fs.existsSync(cardPath)
-      ? cardPath
-      : null
-  if (!targetFile) return
+  if (!fs.existsSync(manifestPath)) return
   try {
-    const raw = JSON.parse(fs.readFileSync(targetFile, 'utf-8')) as Record<string, unknown>
+    const raw = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as Record<string, unknown>
     raw.id = patch.id
     raw.displayName = patch.displayName
     if (patch.mode) raw.mode = patch.mode
-    fs.writeFileSync(targetFile, JSON.stringify(raw, null, 2) + LF, 'utf-8')
+    fs.writeFileSync(manifestPath, JSON.stringify(raw, null, 2) + LF, 'utf-8')
   } catch {
     // 模板清单损坏时由后续加载校验报错
   }
@@ -156,11 +186,25 @@ function patchMaterializedCardFile(
 
 function ensureSelfContainedSubdirs(roleDir: string): void {
   fs.mkdirSync(path.join(roleDir, 'attachments'), { recursive: true })
+  fs.mkdirSync(path.join(roleDir, 'voices'), { recursive: true })
   fs.mkdirSync(path.join(roleDir, 'logs'), { recursive: true })
   const summaryFile = path.join(roleDir, SUMMARY_FILE)
   if (!fs.existsSync(summaryFile)) {
     fs.writeFileSync(summaryFile, JSON.stringify(createDefaultRoleSummary(), null, 2), 'utf-8')
   }
+}
+
+function copyOrHardlinkAssetSync(srcFile: string, destFile: string): void {
+  const ext = path.extname(srcFile).toLowerCase()
+  if (HARDLINK_ASSET_EXTS.has(ext)) {
+    try {
+      fs.linkSync(srcFile, destFile)
+      return
+    } catch {
+      // 跨分区或文件系统不支持硬链接时回退物理复制
+    }
+  }
+  fs.copyFileSync(srcFile, destFile)
 }
 
 function copyDirectorySync(
@@ -171,12 +215,14 @@ function copyDirectorySync(
   fs.mkdirSync(destDir, { recursive: true })
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (skipTopLevel?.has(entry.name)) continue
+    const ext = path.extname(entry.name).toLowerCase()
+    if (entry.isFile() && FORBIDDEN_MOD_FILE_EXTS.has(ext)) continue
     const srcPath = path.join(srcDir, entry.name)
     const destPath = path.join(destDir, entry.name)
     if (entry.isDirectory()) {
       copyDirectorySync(srcPath, destPath)
     } else if (entry.isFile()) {
-      fs.copyFileSync(srcPath, destPath)
+      copyOrHardlinkAssetSync(srcPath, destPath)
     }
   }
 }
@@ -282,7 +328,7 @@ export function createBlankRoleDir(
 }
 
 function readDeclaredRoleId(rootPath: string): string | null {
-  for (const fileName of ['opengal.json', 'role.json', META_FILE]) {
+  for (const fileName of ['opengal.json', META_FILE]) {
     const full = path.join(rootPath, fileName)
     if (!fs.existsSync(full)) continue
     try {

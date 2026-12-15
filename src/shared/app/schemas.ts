@@ -95,6 +95,14 @@ export const chatMessageSchema = z.object({
   tool_call_id: z.string().optional(),
   name: z.string().optional(),
   dbId: z.number().optional(),
+  roomId: z.string().max(128).optional(),
+  speakerId: z.string().max(128).optional(),
+  speakerName: z.string().max(128).optional(),
+  emotion: z.string().max(64).optional(),
+  rawPerformance: z.string().max(40_000).optional(),
+  voiceUrl: z.string().max(2_048).optional(),
+  voiceRelPath: z.string().max(512).optional(),
+  voiceDurationMs: z.number().int().nonnegative().optional(),
   ts: z.number().optional(),
   clientId: z.string().max(128).optional(),
   translation: z.string().max(20_000).optional(),
@@ -138,6 +146,9 @@ export const memoryApplyPayloadSchema = z.object({
 })
 
 export const summarySchema = z.object({
+  room_id: z.string().max(128).optional(),
+  from_msg_id: z.number().int().nullable().optional(),
+  to_msg_id: z.number().int().nullable().optional(),
   start_ts: z.number(),
   end_ts: z.number(),
   text: z.string().min(1),

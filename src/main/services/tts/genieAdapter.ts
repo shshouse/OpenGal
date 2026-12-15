@@ -122,10 +122,12 @@ export class GenieAdapter implements TTSAdapter {
   readonly provider = 'genie'
 
   private loadedRoles = new Map<string, Set<string>>()
+  private activeReferenceByRole = new Map<string, string>()
   private stopping: Promise<unknown> = Promise.resolve()
 
   reset(): void {
     this.loadedRoles.clear()
+    this.activeReferenceByRole.clear()
   }
 
   async ping(req: { globalConfig: TTSConfig; card?: RoleCardEntry | null }): Promise<{ ok: boolean; message?: string }> {
@@ -260,6 +262,27 @@ export class GenieAdapter implements TTSAdapter {
       }
       if (!cardVoice.referenceText) merged.referenceText = ''
     }
+    // 按语句 <e:情绪> 匹配专属参考音频样本；未声明对应情绪时自动沿用默认参考音
+    if (req.emotion) {
+      const needle = req.emotion.trim().toLowerCase()
+      const emotionsMap =
+        card?.voice?.emotions ??
+        (cardVoice?.emotions && typeof cardVoice.emotions === 'object' && !Array.isArray(cardVoice.emotions)
+          ? (cardVoice.emotions as Record<string, { referenceAudio?: string; referenceText?: string; referenceLanguage?: string }>)
+          : undefined)
+      if (needle && emotionsMap) {
+        for (const [emoKey, sample] of Object.entries(emotionsMap)) {
+          if (emoKey.trim().toLowerCase() === needle && sample && typeof sample === 'object') {
+            if (sample.referenceAudio && sample.referenceText) {
+              merged.referenceAudio = sample.referenceAudio
+              merged.referenceText = sample.referenceText
+              if (sample.referenceLanguage) merged.referenceLanguage = sample.referenceLanguage
+            }
+            break
+          }
+        }
+      }
+    }
     if (req.overrides) {
       if (req.overrides.baseURL) merged.baseURL = req.overrides.baseURL
       if (req.overrides.characterName) merged.characterName = req.overrides.characterName
@@ -326,25 +349,36 @@ export class GenieAdapter implements TTSAdapter {
       loaded = new Set()
       this.loadedRoles.set(settings.baseURL, loaded)
     }
-    if (loaded.has(settings.roleName)) return
 
     const setupSignal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
       : AbortSignal.timeout(30_000)
 
-    const loadBody = {
-      role_name: settings.roleName,
-      onnx_model_dir: settings.onnxModelAbs,
-      language: settings.outputLanguage,
+    const wasAlreadyLoaded = loaded.has(settings.roleName)
+    if (!wasAlreadyLoaded) {
+      const loadBody = {
+        role_name: settings.roleName,
+        onnx_model_dir: settings.onnxModelAbs,
+        language: settings.outputLanguage,
+      }
+      const loadRes = await fetchReadable(
+        `${settings.baseURL}/load_role`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loadBody), signal: setupSignal },
+        GENIE_ENDPOINT,
+      )
+      if (!loadRes.ok) {
+        throw new Error(`load_role failed (${loadRes.status}): ${await loadRes.text()}`)
+      }
+      loaded.add(settings.roleName)
     }
-    const loadRes = await fetchReadable(
-      `${settings.baseURL}/load_role`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loadBody), signal: setupSignal },
-      GENIE_ENDPOINT,
-    )
-    if (!loadRes.ok) {
-      throw new Error(`load_role failed (${loadRes.status}): ${await loadRes.text()}`)
+
+    const refSlotKey = `${settings.baseURL}::${settings.roleName}`
+    const desiredRefKey = `${settings.refAudioAbs}::${settings.referenceText}`
+    if (wasAlreadyLoaded && !this.activeReferenceByRole.has(refSlotKey)) {
+      this.activeReferenceByRole.set(refSlotKey, desiredRefKey)
+      return
     }
+    if (this.activeReferenceByRole.get(refSlotKey) === desiredRefKey) return
 
     const refBody = {
       role_name: settings.roleName,
@@ -360,8 +394,7 @@ export class GenieAdapter implements TTSAdapter {
     if (!refRes.ok) {
       throw new Error(`set_reference_audio failed (${refRes.status}): ${await refRes.text()}`)
     }
-
-    loaded.add(settings.roleName)
+    this.activeReferenceByRole.set(refSlotKey, desiredRefKey)
   }
 }
 

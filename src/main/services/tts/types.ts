@@ -3,6 +3,7 @@ import type { RoleCardEntry, TTSConfig } from '@shared/types'
 export interface TTSGenerateRequest {
   signal?: AbortSignal
   text: string
+  emotion?: string
   globalConfig: TTSConfig
   card?: RoleCardEntry | null
   overrides?: Partial<TTSConfig>

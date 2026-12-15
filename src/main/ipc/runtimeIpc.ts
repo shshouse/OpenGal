@@ -6,8 +6,17 @@ import { getBackupRoot, getDataRoot } from '../services/infra/paths'
 import { clearLifeLogs, getRoleState, listLifeLogs, patchRoleState } from '../services/memory/db'
 import { scanMods } from '../services/mods/scanner'
 import { getOwnedRoleCard, listRoleTemplates } from '../services/role/cardLoader'
-import { deleteOwnedRole, exportOwnedRoleFolder } from '../services/role/lifecycle'
-import { createBlankRoleDir } from '../services/role/store'
+import {
+  deleteOwnedRole,
+  exportOwnedRoleBackupZip,
+  exportOwnedRoleFolder,
+  exportPureRoleCardZip,
+} from '../services/role/lifecycle'
+import { createBlankRoleDir, sanitizeFolderName } from '../services/role/store'
+import {
+  abortRoleSessionTurn,
+  sendRoleSessionTurn,
+} from '../services/runtime/roleSession'
 import {
   executeLifeTick,
   focusRoleInPool,
@@ -77,7 +86,23 @@ const patchStateSchema = z.object({
   shortTermGoal: z.string().max(500).optional(),
 })
 
+const sessionSendSchema = z.object({
+  roleId: roleIdSchema,
+  text: z.string().max(40_000),
+  images: z.array(z.string().max(35 * 1024 * 1024)).max(8).optional(),
+  systemPrompt: z.string().max(10_000).optional(),
+  clientId: z.string().max(128).optional(),
+})
+
 export function registerRuntimeAndWorkshopIpc(): void {
+  handleValidated(IpcChannels.session.send, [sessionSendSchema], (payload) =>
+    sendRoleSessionTurn(payload),
+  )
+  handleValidated(IpcChannels.session.abort, [roleIdSchema], (roleId) => {
+    abortRoleSessionTurn(roleId)
+    return true
+  })
+
   ipcMain.handle(IpcChannels.mods.list, () => wrap(() => scanMods()))
   ipcMain.handle(IpcChannels.role.templates, () => wrap(() => listRoleTemplates()))
 
@@ -101,11 +126,39 @@ export function registerRuntimeAndWorkshopIpc(): void {
 
   handleValidated(IpcChannels.role.exportFolder, [roleIdSchema], async (roleId) => {
     const picked = await dialog.showOpenDialog({
-      title: '选择导出角色目录的目标位置（整包可直接迁移到其他 OpenGal）',
+      title: '选择备份完整角色目录的目标位置（含私人记忆与对话，请勿公开分享）',
       properties: ['openDirectory', 'createDirectory'],
     })
     if (picked.canceled || !picked.filePaths[0]) return null
     const exported = exportOwnedRoleFolder(getDataRoot(), roleId, picked.filePaths[0])
+    shell.showItemInFolder(exported)
+    return exported
+  })
+
+  handleValidated(IpcChannels.role.exportCardZip, [roleIdSchema], async (roleId) => {
+    const card = getOwnedRoleCard(roleId)
+    const baseName = sanitizeFolderName(card?.displayName || card?.name || roleId) || 'role-card'
+    const picked = await dialog.showSaveDialog({
+      title: '导出纯净角色卡（不含私人聊天记录与记忆，可用于分享或上架）',
+      defaultPath: `${baseName}.zip`,
+      filters: [{ name: 'OpenGal 角色卡压缩包', extensions: ['zip'] }],
+    })
+    if (picked.canceled || !picked.filePath) return null
+    const exported = exportPureRoleCardZip(getDataRoot(), roleId, picked.filePath)
+    shell.showItemInFolder(exported)
+    return exported
+  })
+
+  handleValidated(IpcChannels.role.exportBackupZip, [roleIdSchema], async (roleId) => {
+    const card = getOwnedRoleCard(roleId)
+    const baseName = sanitizeFolderName(card?.displayName || card?.name || roleId) || 'role-backup'
+    const picked = await dialog.showSaveDialog({
+      title: '备份完整角色档案（含私人记忆、对话原文与语音，请勿公开分享）',
+      defaultPath: `${baseName}.ogbackup.zip`,
+      filters: [{ name: 'OpenGal 角色完整备份包', extensions: ['zip'] }],
+    })
+    if (picked.canceled || !picked.filePath) return null
+    const exported = exportOwnedRoleBackupZip(getDataRoot(), roleId, picked.filePath)
     shell.showItemInFolder(exported)
     return exported
   })

@@ -2,18 +2,27 @@ import type { LLMDialogMessage, TTSOutputMessage } from '@shared/dialogue/messag
 import { useLogsStore } from '@/features/logs/logsStore'
 import { pipelineBus } from '@/features/pipeline/pipelineBus'
 import { getErrorMessage } from '@shared/app/errors'
+import { encodeSegmentsToRoleVoiceArchive } from './opusEncoder'
 
 let bound = false
 let unsubscribers: Array<() => void> = []
 let queue: Array<LLMDialogMessage> = []
 let processing = false
-// 代次：abort/新输入时自增，作废旧 drain 循环的在途结果，避免外部直接改写 processing 造成双 drain
 let drainGen = 0
 let hasWarnedThisSession = false
 let lastWarnedMessage = ''
 let tracedTurn = 0
 let firstTtsStartLogged = false
 let firstTtsEndLogged = false
+
+interface PendingTurnAudio {
+  roleId: string
+  clientId: string
+  llmDone: boolean
+  chunks: Array<{ audio: Uint8Array; mimeType: string }>
+}
+
+let pendingTurnAudio: PendingTurnAudio | null = null
 
 function logLatency(stage: string, start: number): void {
   useLogsStore
@@ -28,13 +37,36 @@ function reportTTSError(message: string): void {
   useLogsStore.getState().appendLocal('warn', 'tts-worker', `语音合成失败: ${message}`)
 }
 
+async function flushPendingTurnAudioIfReady(): Promise<void> {
+  if (!pendingTurnAudio || !pendingTurnAudio.llmDone || processing || queue.length > 0) return
+  const snap = pendingTurnAudio
+  pendingTurnAudio = null
+  if (snap.chunks.length === 0 || !window.opengal?.tts?.saveVoice) return
+  try {
+    const encoded = await encodeSegmentsToRoleVoiceArchive(snap.chunks)
+    if (!encoded) return
+    await window.opengal.tts.saveVoice({
+      roleId: snap.roleId,
+      clientId: snap.clientId,
+      audio: encoded.bytes,
+      ext: encoded.ext,
+      durationMs: encoded.durationMs,
+    })
+  } catch {
+    // 语音归档失败不阻断实时桌宠播放
+  }
+}
+
 function clearQueue(): void {
   queue = []
+  pendingTurnAudio = null
   cancelSilentSleep()
   useLogsStore.getState().appendLocal('info', 'tts-worker', 'TTS 队列已清空')
 }
 
-export function isTTSBusy(): boolean { return processing || queue.length > 0 }
+export function isTTSBusy(): boolean {
+  return processing || queue.length > 0
+}
 
 export function startTTSWorker(): () => void {
   if (bound) return stopTTSWorker
@@ -43,6 +75,15 @@ export function startTTSWorker(): () => void {
   const offDialog = pipelineBus.on('llm:dialog', (msg) => {
     queue.push(msg)
     void drainQueue()
+  })
+
+  const offDone = pipelineBus.on('llm:done', (msg) => {
+    if (msg.ok && pendingTurnAudio) {
+      pendingTurnAudio.llmDone = true
+      void flushPendingTurnAudioIfReady()
+    } else {
+      pendingTurnAudio = null
+    }
   })
 
   const offAbort = pipelineBus.on('pipeline:abort', () => {
@@ -57,13 +98,14 @@ export function startTTSWorker(): () => void {
     void window.opengal.tts.cancel().catch(() => {})
   })
 
-  unsubscribers = [offDialog, offAbort, offUserInput]
+  unsubscribers = [offDialog, offDone, offAbort, offUserInput]
   return stopTTSWorker
 }
 
 export function stopTTSWorker(): void {
   drainGen++
   queue = []
+  pendingTurnAudio = null
   cancelSilentSleep()
   void window.opengal.tts.cancel().catch(() => {})
   for (const off of unsubscribers) off()
@@ -93,7 +135,7 @@ async function drainQueue(): Promise<void> {
         firstTtsEndLogged = true
         logLatency('ttsEnd', msg.turnStartedAt)
       }
-      if (gen !== drainGen) return // 已被 abort/新输入作废：在途结果丢弃
+      if (gen !== drainGen) return
       pipelineBus.emit('tts:output', out)
       if (!out.audioUrl && out.text) {
         await sleepSilentSegment(out.text)
@@ -101,8 +143,11 @@ async function drainQueue(): Promise<void> {
     }
   } finally {
     processing = false
-    // 旧循环被作废退出时，接管其间新到的队列项
-    if (queue.length > 0) void drainQueue()
+    if (queue.length > 0) {
+      void drainQueue()
+    } else {
+      void flushPendingTurnAudioIfReady()
+    }
   }
 }
 
@@ -150,10 +195,28 @@ async function synthesize(msg: LLMDialogMessage): Promise<TTSOutputMessage> {
 
   let audioUrl = ''
   try {
-    const result = await window.opengal.tts.speak({ text: speech, roleCardId: msg.roleId })
+    const result = await window.opengal.tts.speak({
+      text: speech,
+      ...(msg.emotion ? { emotion: msg.emotion } : {}),
+      roleCardId: msg.roleId,
+    })
     if (result.success && result.data) {
       if (!result.data.skipped) {
         audioUrl = URL.createObjectURL(new Blob([result.data.audio], { type: result.data.mimeType }))
+        if (msg.roleId && msg.assistantClientId && result.data.audio.byteLength > 0) {
+          if (!pendingTurnAudio || pendingTurnAudio.clientId !== msg.assistantClientId) {
+            pendingTurnAudio = {
+              roleId: msg.roleId,
+              clientId: msg.assistantClientId,
+              llmDone: false,
+              chunks: [],
+            }
+          }
+          pendingTurnAudio.chunks.push({
+            audio: result.data.audio,
+            mimeType: result.data.mimeType,
+          })
+        }
       }
       hasWarnedThisSession = false
     } else if (result.error && !/disabled/i.test(result.error)) {

@@ -43,7 +43,9 @@ function inferImplicitEngineMod(
     capabilities,
     summary: capabilities.includes('tts-engine') ? '本地语音合成运行时模组' : '本地语音识别运行时模组',
     tags: [],
+    hasAppearance: false,
     hasVoice: false,
+    emotionCount: 0,
     rootPath: dirPath,
     manifestPath: null,
   }
@@ -56,15 +58,12 @@ function inspectModDir(
 ): DiscoveredModEntry | null {
   const opengalPath = path.join(dirPath, 'opengal.json')
   const pluginManifestPath = path.join(dirPath, 'manifest.json')
-  const legacyCardPath = path.join(dirPath, 'role.json')
 
   const manifestFile = fs.existsSync(opengalPath)
     ? opengalPath
     : fs.existsSync(pluginManifestPath)
       ? pluginManifestPath
-      : fs.existsSync(legacyCardPath)
-        ? legacyCardPath
-        : null
+      : null
 
   if (manifestFile) {
     const raw = readJsonObject(manifestFile)

@@ -1,10 +1,10 @@
-import { startLLMWorker, stopLLMWorker, setGlobalContextWindow } from '@/features/dialogue/llmWorker'
-import { setActiveRoleCard } from './activeCard'
+import { setGlobalContextWindow } from '@/features/dialogue/llmWorker'
+import { recordPromptUsage } from '@/features/dialogue/llmContext'
+import { getActiveRoleCard, setActiveRoleCard } from './activeCard'
 import { startTTSWorker, stopTTSWorker } from '@/features/speech/ttsWorker'
 import { startUIWorker, stopUIWorker } from '@/features/speech/uiWorker'
 import { startInitiative } from '@/features/director/initiative'
 import { setDirectorBudget } from '@/features/director/directorWorker'
-import { startMemoryService } from '@/features/memory/memoryService'
 import { pipelineBus } from './pipelineBus'
 import { useChatStore } from '@/features/chat/chatStore'
 import { startASRBridge } from '@/features/asr/asrStore'
@@ -17,10 +17,15 @@ import { startActivityBridge } from '@/features/activity/activityBridge'
 import { useLogsStore } from '@/features/logs/logsStore'
 import { useRoleStore } from '@/features/role/roleStore'
 import { useRoleRuntimeStore } from '@/features/role/roleRuntimeStore'
+import { useToolCallsStore } from '@/features/tools/toolCallsStore'
 
 export { pipelineBus, setActiveRoleCard }
 export type { MessageHandler } from './handlerChain'
 export { HandlerChain } from './handlerChain'
+
+function isMateWindowSurface(): boolean {
+  return typeof window !== 'undefined' && window.location.hash === '#mate'
+}
 
 function summarize(payload: unknown): string | undefined {
   if (!payload || typeof payload !== 'object') return undefined
@@ -50,20 +55,154 @@ export interface PipelineHandle {
   abort: () => void
 }
 
-function startChatStreamBridge(): () => void {
-  const off = pipelineBus.on('llm:dialog', (msg) => {
-    useChatStore.getState().appendStreamingSegment({
-      item: {
-        text: msg.text,
-        emotion: msg.emotion,
-        action: msg.effect,
-      },
+/** 主窗口未开启桌宠自动播报时，直接把表情/动作同步给可选展开的右侧舞台，0 语音合成开销 */
+function startSilentVisualBridge(): () => void {
+  return pipelineBus.on('llm:dialog', (msg) => {
+    pipelineBus.emit('tts:output', {
+      segmentId: msg.segmentId,
+      roleId: msg.roleId,
+      audioUrl: '',
+      name: msg.name,
+      text: msg.text,
+      assetId: msg.assetId ?? '-1',
+      emotion: msg.emotion,
+      motion: msg.motion ?? msg.effect,
+      effect: msg.effect,
+      isSystem: false,
+      isFinalSegment: true,
+      turnStartedAt: msg.turnStartedAt,
     })
   })
-  return off
 }
 
-// 气泡跟音频段走：文字和语音同时出现；聊天记录仍按 LLM 流即时追加
+function startMainSessionBridge(): () => void {
+  const offUserInput = pipelineBus.on('user:input', (input) => {
+    const roleId = getActiveRoleCard()?.id ?? useRoleStore.getState().activeId
+    if (!roleId) return
+    void window.opengal.session
+      .send({
+        roleId,
+        text: input.text,
+        ...(input.images && input.images.length > 0 ? { images: input.images } : {}),
+        ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {}),
+        ...(input.clientId ? { clientId: input.clientId } : {}),
+      })
+      .then((res) => {
+        if (!res.success) {
+          useChatStore.getState().finishRemoteTurn(roleId, undefined, res.error ?? '发送失败')
+        }
+      })
+      .catch((err: Error) => {
+        useChatStore.getState().finishRemoteTurn(roleId, undefined, err.message)
+      })
+  })
+
+  const offAbort = pipelineBus.on('pipeline:abort', () => {
+    const roleId = getActiveRoleCard()?.id ?? useRoleStore.getState().activeId
+    if (!roleId) return
+    void window.opengal.session.abort(roleId).catch(() => {})
+  })
+
+  const offSessionEvent = window.opengal.session.onEvent((event) => {
+    const activeRoleId = getActiveRoleCard()?.id ?? useRoleStore.getState().activeId
+    switch (event.type) {
+      case 'turn_start':
+        if (event.roleId === activeRoleId) {
+          useToolCallsStore.getState().clear()
+        }
+        useChatStore.getState().beginRemoteTurn(event.roleId)
+        break
+      case 'message_committed':
+        useChatStore.getState().upsertCommittedMessage(event.roleId, event.message)
+        break
+      case 'history_compacted':
+        void useChatStore.getState().reloadSession(event.roleId)
+        break
+      case 'reasoning':
+        if (event.roleId === activeRoleId) {
+          pipelineBus.emit('llm:reasoning', {
+            delta: event.delta,
+            accumulated: event.accumulated,
+          })
+        }
+        break
+      case 'segment':
+        if (event.roleId === activeRoleId) {
+          useChatStore.getState().appendStreamingSegment({
+            item: {
+              text: event.text,
+              emotion: event.emotion,
+              action: event.motion,
+            },
+          })
+          pipelineBus.emit('llm:dialog', {
+            segmentId: event.segmentId,
+            roleId: event.roleId,
+            assistantClientId: event.assistantClientId,
+            language: event.language,
+            name: event.name,
+            text: event.text,
+            emotion: event.emotion,
+            motion: event.motion,
+            effect: event.motion,
+            turnStartedAt: event.turnStartedAt,
+          })
+        }
+        break
+      case 'tool_call':
+        if (event.roleId === activeRoleId) {
+          useToolCallsStore.getState().add(event.record)
+        }
+        break
+      case 'usage':
+        if (event.roleId === activeRoleId) {
+          recordPromptUsage(event.usage, event.rawEstimateTokens)
+        }
+        break
+      case 'voice_saved':
+        useChatStore
+          .getState()
+          .applySavedVoice(
+            event.roleId,
+            { dbId: event.dbId, clientId: event.clientId },
+            event.voiceUrl,
+            event.voiceRelPath,
+            event.voiceDurationMs,
+          )
+        break
+      case 'turn_done': {
+        const toolsSnap =
+          event.roleId === activeRoleId ? useToolCallsStore.getState().records : undefined
+        useChatStore
+          .getState()
+          .finishRemoteTurn(
+            event.roleId,
+            event.message,
+            event.ok ? null : (event.error ?? '对话请求失败'),
+            toolsSnap,
+          )
+        if (event.roleId === activeRoleId) {
+          pipelineBus.emit('llm:done', {
+            ok: event.ok,
+            error: event.error,
+            displayText: event.displayText,
+          })
+        }
+        break
+      }
+      case 'turn_aborted':
+        useChatStore.getState().finishRemoteTurn(event.roleId, undefined, null)
+        break
+    }
+  })
+
+  return () => {
+    offUserInput()
+    offAbort()
+    offSessionEvent()
+  }
+}
+
 function startMateBubbleBridge(): () => void {
   let text = ''
   let last = ''
@@ -103,7 +242,6 @@ function startRuntimePoolBridge(): () => void {
     useRoleRuntimeStore.getState().hydrateSnapshot(snap)
   })
   const offSpeak = window.opengal.runtime?.onAutonomousSpeak?.((event) => {
-    // 主动搭话不是对话轮：不发 llm:done，否则对话管线会把上一次的原始响应重复落库
     void useChatStore.getState().reloadSession(event.roleId)
     const activeCard = useRoleStore.getState().getActive()
     if (!activeCard || event.roleId !== activeCard.id) return
@@ -118,6 +256,7 @@ function startRuntimePoolBridge(): () => void {
         turnStartedAt: event.ts,
         text: seg.text,
         emotion: seg.emotion,
+        motion: seg.motion,
         effect: seg.motion,
       })
     }
@@ -129,6 +268,7 @@ function startRuntimePoolBridge(): () => void {
 }
 
 export function startPipeline(): PipelineHandle {
+  const isMate = isMateWindowSurface()
   const stopTrace = installPipelineTrace()
   const stopSubtitles = startSubtitleWorker()
   const stopActivity = startActivityBridge()
@@ -138,20 +278,28 @@ export function startPipeline(): PipelineHandle {
     const asr = res.data?.asr
     if (asr) setDirectorBudget(asr.directorInitiativePerHour, asr.directorCooldownSec * 1000)
   })
-  startLLMWorker()
-  startTTSWorker()
+
+  // 仅桌宠窗口（#mate）自动执行流式 TTS 合成外放与常驻语音主动导演；主窗口默认纯文字按需点击播放
+  let stopSilentVisual: (() => void) | null = null
+  if (isMate) {
+    startTTSWorker()
+  } else {
+    stopSilentVisual = startSilentVisualBridge()
+  }
   startUIWorker()
-  const stopBargeIn = startBargeInBridge()
-  const stopMemory = startMemoryService()
-  const stopBridge = startChatStreamBridge()
+
+  const stopSession = startMainSessionBridge()
+  const stopBargeIn = isMate ? startBargeInBridge() : () => {}
   const stopASR = startASRBridge()
-  const stopMateBubble = startMateBubbleBridge()
+  const stopMateBubble = isMate ? startMateBubbleBridge() : () => {}
   const stopSpokenLine = startSpokenLineBridge()
-  const stopInitiative = startInitiative()
+  const stopInitiative = isMate ? startInitiative() : () => {}
   const stopRuntimePool = startRuntimePoolBridge()
+
   return {
     dispose: () => {
       stopRuntimePool()
+      stopSession()
       stopTrace()
       stopActivity()
       stopInitiative()
@@ -160,10 +308,8 @@ export function startPipeline(): PipelineHandle {
       stopMateBubble()
       stopSpokenLine()
       stopASR()
-      stopBridge()
-      stopMemory()
-      stopLLMWorker()
-      stopTTSWorker()
+      stopSilentVisual?.()
+      if (isMate) stopTTSWorker()
       stopUIWorker()
     },
     abort: () => {

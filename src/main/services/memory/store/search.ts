@@ -18,17 +18,36 @@ export function searchTokens(text: string): string[] {
 }
 
 export function visibleMessageText(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return raw
   try {
-    const parsed = JSON.parse(raw) as unknown
+    const parsed = JSON.parse(trimmed) as unknown
     if (typeof parsed === 'string') return parsed
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return raw
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((part) => {
+          if (!part || typeof part !== 'object') return ''
+          if ('text' in part) {
+            const t = (part as { text?: unknown }).text
+            return typeof t === 'string' ? t : ''
+          }
+          if ('image_url' in part) return '[图片]'
+          return ''
+        })
+        .filter(Boolean)
+        .join(' ')
+    }
+    if (!parsed || typeof parsed !== 'object') return raw
     const content = (parsed as { content?: unknown }).content
     if (typeof content === 'string') return content
     if (Array.isArray(content)) {
       return content
         .map((part) => {
           if (!part || typeof part !== 'object') return ''
-          if ('text' in part) return String(part.text)
+          if ('text' in part) {
+            const t = (part as { text?: unknown }).text
+            return typeof t === 'string' ? t : ''
+          }
           if ('image_url' in part) return '[图片]'
           return ''
         })
@@ -50,12 +69,21 @@ export function indexMessage(handle: RoleDbHandle, id: number, content: string):
   ])
 }
 
-export const MESSAGE_COLUMNS = 'id, role, content, ts, archived, kind, client_id, translation, translation_lang'
+export const MESSAGE_COLUMNS =
+  'id, room_id, role, speaker_id, speaker_name, content, attachments_json, raw_performance, emotion, voice_rel_path, voice_duration_ms, ts, archived, kind, client_id, translation, translation_lang'
 
-interface RawMessageRow {
+export interface RawMessageRow {
   id: number
+  room_id?: string
   role: string
+  speaker_id?: string | null
+  speaker_name?: string | null
   content: string
+  attachments_json?: string | null
+  raw_performance?: string | null
+  emotion?: string | null
+  voice_rel_path?: string | null
+  voice_duration_ms?: number | null
   ts: number
   archived: number
   kind?: string
@@ -68,8 +96,16 @@ export function toMessageRow(roleId: string, row: RawMessageRow): MessageRow {
   return {
     id: row.id,
     role_id: roleId,
+    ...(row.room_id !== undefined ? { room_id: row.room_id } : {}),
     role: row.role,
+    ...(row.speaker_id !== undefined ? { speaker_id: row.speaker_id } : {}),
+    ...(row.speaker_name !== undefined ? { speaker_name: row.speaker_name } : {}),
     content: row.content,
+    ...(row.attachments_json !== undefined ? { attachments_json: row.attachments_json } : {}),
+    ...(row.raw_performance !== undefined ? { raw_performance: row.raw_performance } : {}),
+    ...(row.emotion !== undefined ? { emotion: row.emotion } : {}),
+    ...(row.voice_rel_path !== undefined ? { voice_rel_path: row.voice_rel_path } : {}),
+    ...(row.voice_duration_ms !== undefined ? { voice_duration_ms: row.voice_duration_ms } : {}),
     ts: row.ts,
     archived: row.archived,
     ...(row.kind !== undefined ? { kind: row.kind } : {}),
@@ -140,7 +176,7 @@ export function searchMessages(
   if (tokens.length > 0) {
     const match = tokens.map((token) => `"${token.replace(/"/g, '""')}"`).join(' OR ')
     const found = handle.port.query<RawMessageRow>(
-      `SELECT m.id, m.role, m.content, m.ts, m.archived, m.kind, m.client_id, m.translation, m.translation_lang
+      `SELECT m.id, m.room_id, m.role, m.speaker_id, m.speaker_name, m.content, m.attachments_json, m.raw_performance, m.emotion, m.voice_rel_path, m.voice_duration_ms, m.ts, m.archived, m.kind, m.client_id, m.translation, m.translation_lang
        FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid
        WHERE m.archived < 2 AND messages_fts MATCH ?${range ? ' AND m.ts >= ? AND m.ts <= ?' : ''}
        ORDER BY bm25(messages_fts) LIMIT ?`,

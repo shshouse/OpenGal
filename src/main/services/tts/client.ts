@@ -8,6 +8,7 @@ import { getErrorMessage, getErrorStack } from '@shared/app/errors'
 
 export interface TTSSpeakRequest {
   text: string
+  emotion?: string
   roleCardId?: string
   overrides?: Partial<TTSConfig>
 }
@@ -88,7 +89,8 @@ export function checkTTSCompat(roleCardId?: string): { ok: boolean; reason?: str
   const card = resolveActiveCard(roleCardId)
   const provider = config.provider
   const engine = card?.voice?.engine
-  if (engine && engine !== provider) {
+  // 用户显式选用云端 BYOK TTS 时允许为任意角色合成语音；本地引擎则校验模型格式一致
+  if (provider !== 'openai-tts' && engine && engine !== provider) {
     return { ok: false, reason: `当前角色模型为 ${engine} 格式，与所选引擎 ${provider} 不匹配` }
   }
   return chooseTTSAdapter(provider).checkAvailability({ globalConfig: config, card })
@@ -121,6 +123,7 @@ async function speakRequest(request: TTSSpeakRequest, signal: AbortSignal): Prom
   try {
     const res = await adapter.generateSpeech({
       text: request.text,
+      ...(request.emotion ? { emotion: request.emotion } : {}),
       globalConfig: config,
       card,
       overrides: request.overrides,
@@ -140,6 +143,7 @@ async function speakRequest(request: TTSSpeakRequest, signal: AbortSignal): Prom
         signal.throwIfAborted()
         const res = await adapter.generateSpeech({
           text: request.text,
+          ...(request.emotion ? { emotion: request.emotion } : {}),
           globalConfig: config,
           card,
           overrides: request.overrides,

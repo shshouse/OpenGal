@@ -1,18 +1,21 @@
 import { BrowserWindow } from 'electron'
 import {
-  buildLifeTickMessages,
+  assembleLifeTickFromPrefix,
+  buildFrozenPrefixMessages,
+} from '@core/context/cacheContext'
+import {
+  buildSharedPrefixLifeTail,
   clampEnergy,
   parseLifeDecision,
   type LifeAction,
 } from '@core/harness/lifeLoop'
-import { formatStyleAnchorBlock } from '@core/role/styleAnchor'
 import type { RoleMode } from '@core/role/types'
+import { buildSystemPrompt } from '@shared/role/prompt'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { getErrorMessage } from '@shared/app/errors'
 import { summarizeToolResult } from '@shared/dialogue/toolSummary'
 import type {
   AutonomousSpeakPayload,
-  ChatMessage,
   RoleCardEntry,
   RuntimePoolSnapshot,
   RuntimeRoleItem,
@@ -25,8 +28,10 @@ import {
   appendLifeLog,
   getRoleState,
   listLifeLogs,
+  listSummaries,
   listUnarchivedMessages,
   memoryDbReady,
+  messageRowToChatMessage,
   patchRoleState,
   saveChatMessages,
   sleepRoleDb,
@@ -36,6 +41,7 @@ import { isScreenWatchEnabled, lookAtScreen } from '../perception/screenWatch'
 import { getOwnedRoleCard, listOwnedRoleCards } from '../role/cardLoader'
 import { saveRoleCard } from '../role/cardWriter'
 import { appendRoleLog } from '../role/roleLogs'
+import { getToolDefinitions } from '../tools'
 import { handleWebSearch } from '../tools/builtin'
 
 interface ActiveRoleSlot {
@@ -137,25 +143,6 @@ function scheduleNextLifeTick(slot: ActiveRoleSlot, delayMs: number): void {
     slot.timer = null
     void executeLifeTick(slot.roleId, false)
   }, clamped)
-}
-
-function formatRecentDialogSnippet(roleId: string): string[] {
-  const rows = listUnarchivedMessages(roleId).slice(-4)
-  const lines: string[] = []
-  for (const row of rows) {
-    try {
-      const parsed = JSON.parse(row.content) as ChatMessage
-      const text =
-        typeof parsed.content === 'string'
-          ? parsed.content
-          : parsed.content.map((p) => (p.type === 'text' ? p.text ?? '' : '[图片]')).join(' ')
-      const clean = text.replace(/\s+/g, ' ').trim().slice(0, 120)
-      if (clean) lines.push(`${row.role === 'user' ? '对方' : '我'}: ${clean}`)
-    } catch {
-      continue
-    }
-  }
-  return lines
 }
 
 async function performScreenObservation(
@@ -303,8 +290,16 @@ async function performLifeAction(
   if (action.type === 'speak') {
     const ts = Date.now()
     const clientId = `life:${roleId}:${ts}`
-    const chatMsg: ChatMessage = { role: 'assistant', content: action.line, ts, clientId }
-    saveChatMessages(roleId, [chatMsg as unknown as { role: string; ts: number; clientId: string }])
+    saveChatMessages(roleId, [
+      {
+        role: 'assistant',
+        content: action.line,
+        ...(action.emotion ? { emotion: action.emotion } : { emotion: mood }),
+        ...(action.rawLine ? { rawPerformance: action.rawLine } : {}),
+        ts,
+        clientId,
+      },
+    ])
     appendLifeLog(roleId, {
       kind: 'action',
       title: '主动搭话',
@@ -368,13 +363,10 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
     await memoryDbReady()
     const currentState = getRoleState(roleId)
     const recentLogs = listLifeLogs(roleId, { limit: 6 })
-    const recentMessages = formatRecentDialogSnippet(roleId)
     const outfits = (card.performance.outfits ?? []).map((o) => `${o.id}(${o.name})`)
     const memoryBlock =
       (await getMemoryBlock(roleId, currentState.currentActivity || card.name, false).catch(() => null)) ??
       undefined
-    const styleAnchors =
-      formatStyleAnchorBlock(card.examples, card.greeting, currentState.currentActivity) || undefined
 
     let activeWindowTitle: string | undefined
     let userIdleSec: number | undefined
@@ -390,16 +382,32 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       /* ignore env snapshot errors */
     }
 
-    const promptMsgs = buildLifeTickMessages({
+    const companionTools = getToolDefinitions('companion')
+    const staticCaps = card.staticCapabilities
+    const staticSystemPrompt = buildSystemPrompt(
+      card,
+      staticCaps?.motions ?? [],
+      undefined,
+      companionTools.length > 0,
+      staticCaps?.expressions ?? [],
+      { omitDynamic: true, motionLabels: staticCaps?.motionLabels },
+    )
+    const summaryTexts = listSummaries(roleId).map((s) => s.text)
+    const unarchivedHistory = listUnarchivedMessages(roleId).map((r) =>
+      messageRowToChatMessage(roleId, r),
+    )
+    const frozenPrefix = buildFrozenPrefixMessages({
+      staticSystemPrompt,
+      summaryTexts,
+      priorHistory: unarchivedHistory,
+    })
+    const lifeTailPrompt = buildSharedPrefixLifeTail({
       now: Date.now(),
       roleName: card.displayName ?? card.name,
       language: card.language,
-      personaSummary: `${card.persona.description}；性格：${card.persona.personality}`,
       memoryBlock,
-      styleAnchors,
       state: currentState,
       recentLifeLogs: recentLogs,
-      recentChatLines: recentMessages,
       activeWindowTitle,
       userIdleSec,
       availableOutfits: outfits,
@@ -408,8 +416,9 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
 
     const res = await callLLM({
       slot: 'main',
-      messages: promptMsgs.map((m) => ({ role: m.role, content: m.content })),
-      overrides: { temperature: 0.78, maxTokens: 520 },
+      messages: assembleLifeTickFromPrefix({ frozenPrefix, lifeTailPrompt }),
+      ...(companionTools.length > 0 ? { tools: companionTools, toolChoice: 'none' } : {}),
+      overrides: { ...(card.llm ?? {}), temperature: 0.78, maxTokens: 520 },
     })
 
     if (slot.disposed || (!force && Date.now() < slot.busyUntil)) {

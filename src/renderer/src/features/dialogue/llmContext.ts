@@ -1,4 +1,5 @@
-import type { ChatMessage } from '@shared/types'
+import { extractPlainMessageText, rawEstimateTextTokens } from '@core/context/cacheContext'
+import type { ChatMessage, LLMUsage } from '@shared/types'
 import { useLogsStore } from '@/features/logs/logsStore'
 
 export interface ContextUsage {
@@ -7,48 +8,52 @@ export interface ContextUsage {
   historyTokens: number
   totalTokens: number
   maxTokens: number
+  lastPromptTokens?: number
+  lastCachedTokens?: number
 }
 
 export function messageText(m: ChatMessage): string {
-  return typeof m.content === 'string'
-    ? m.content
-    : m.content.map((p) => (p.type === 'text' ? p.text : '')).join(' ')
+  return extractPlainMessageText(m.content)
 }
 
 let tokenCalibration = 1
+let lastUsageStats: { promptTokens: number; cachedTokens?: number } | null = null
 
-function rawEstimateTokens(text: string): number {
-  let tokens = 0
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (code >= 0x4e00 && code <= 0x9fff) {
-      tokens += 2
-    } else if (code >= 0x3000 && code <= 0x303f) {
-      tokens += 1
-    } else {
-      tokens += 0.25
-    }
-  }
-  return Math.ceil(tokens)
+export function getTokenCalibration(): number {
+  return tokenCalibration
 }
 
-// 用 API 返回的 prompt_tokens 校准估算，避免中文分词误差导致压缩时机失真
 export function estimateTokens(text: string): number {
-  return Math.ceil(rawEstimateTokens(text) * tokenCalibration)
+  return Math.ceil(rawEstimateTextTokens(text) * tokenCalibration)
+}
+
+export function recordPromptUsage(usage: LLMUsage, rawEstimate: number): void {
+  lastUsageStats = {
+    promptTokens: usage.promptTokens,
+    ...(typeof usage.cachedTokens === 'number' ? { cachedTokens: usage.cachedTokens } : {}),
+  }
+  if (usage.promptTokens > 0 && rawEstimate > 0) {
+    const ratio = usage.promptTokens / rawEstimate
+    if (ratio >= 0.3 && ratio <= 3) {
+      tokenCalibration = ratio
+    }
+  }
+  const cachePart =
+    typeof usage.cachedTokens === 'number' && usage.promptTokens > 0
+      ? `，前缀复用 ${Math.round((usage.cachedTokens / usage.promptTokens) * 100)}% (${usage.cachedTokens}/${usage.promptTokens})`
+      : ''
+  useLogsStore
+    .getState()
+    .appendLocal('info', 'llm-worker', `用量统计 prompt=${usage.promptTokens}${cachePart}`)
 }
 
 export function calibratePromptTokens(actualPrompt: number | undefined, rawEstimate: number): void {
-  if (!actualPrompt || actualPrompt <= 0 || rawEstimate <= 0) return
-  const ratio = actualPrompt / rawEstimate
-  if (ratio < 0.3 || ratio > 3) return
-  tokenCalibration = ratio
-  useLogsStore
-    .getState()
-    .appendLocal('info', 'llm-worker', `分词校准 ${ratio.toFixed(2)}x（实测 ${actualPrompt} / 估算 ${rawEstimate}）`)
+  if (!actualPrompt || actualPrompt <= 0) return
+  recordPromptUsage({ promptTokens: actualPrompt }, rawEstimate)
 }
 
 export function promptRawTokens(messages: ChatMessage[]): number {
-  return messages.reduce((sum, m) => sum + rawEstimateTokens(messageText(m)) + 8, 0)
+  return messages.reduce((sum, m) => sum + rawEstimateTextTokens(messageText(m)) + 8, 0)
 }
 
 export function computeContextUsage(
@@ -69,5 +74,13 @@ export function computeContextUsage(
     historyTokens,
     totalTokens: systemTokens + memoryTokens + historyTokens,
     maxTokens,
+    ...(lastUsageStats
+      ? {
+          lastPromptTokens: lastUsageStats.promptTokens,
+          ...(typeof lastUsageStats.cachedTokens === 'number'
+            ? { lastCachedTokens: lastUsageStats.cachedTokens }
+            : {}),
+        }
+      : {}),
   }
 }

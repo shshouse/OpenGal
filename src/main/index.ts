@@ -15,6 +15,7 @@ import { shutdownPlugins } from './services/plugins/registry'
 import { logBus, initLogFile } from './services/infra/logBus'
 import { initUpdater } from './services/system/updater'
 import { listOwnedRoleCards } from './services/role/cardLoader'
+import { shutdownAllRoleMemoryExtractors } from './services/runtime/roleMemoryExtractor'
 import { initRoleRuntimePool, shutdownRoleRuntimePool } from './services/runtime/roleRuntimePool'
 
 registerModProtocolSchemes()
@@ -98,8 +99,10 @@ app.on('before-quit', () => {
   quitting = true
   tray?.destroy()
   tray = null
+  shutdownAllRoleMemoryExtractors()
   shutdownRoleRuntimePool()
   shutdownPlugins()
   flushMemoryDb()
+  windows?.closeAllForQuit()
   void stopTTSServer()
 })

@@ -6,7 +6,6 @@ import { getDataRoot } from '../infra/paths'
 import { getRolesRoot } from './store'
 
 const MANIFEST_FILE = 'opengal.json'
-const CARD_FILE = 'role.json'
 
 interface OwnedCardFile {
   file: string
@@ -34,10 +33,8 @@ function findOwnedCard(roleId: string, dataRoot: string): OwnedCardFile {
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     const folderPath = path.join(root, entry.name)
-    const manifestPath = path.join(folderPath, MANIFEST_FILE)
-    const cardPath = path.join(folderPath, CARD_FILE)
-    const file = fs.existsSync(manifestPath) ? manifestPath : fs.existsSync(cardPath) ? cardPath : null
-    if (!file) continue
+    const file = path.join(folderPath, MANIFEST_FILE)
+    if (!fs.existsSync(file)) continue
 
     const raw = readObject(file)
     if (!raw) continue

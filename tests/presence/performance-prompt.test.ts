@@ -40,20 +40,20 @@ describe('表演资源注入提示词', () => {
     expect(withoutTools).not.toContain('必须调用 recall_memory')
   })
 
-  it('把皮套当前状态写进提示词', () => {
+  it('把当前外观状态写进提示词', () => {
     const prompt = buildSystemPrompt(card, [], undefined, false, ['neutral'], {
       stage: { outfit: '常服', expression: 'surprised', motion: 'wave', speaking: true },
     })
-    expect(prompt).toContain('【你此刻的皮套】')
+    expect(prompt).toContain('【你此刻的外观状态】')
     expect(prompt).toContain('服装 常服')
     expect(prompt).toContain('表情 surprised')
     expect(prompt).toContain('动作 wave')
     expect(prompt).toContain('正在说话')
   })
 
-  it('没有皮套信息时不写空块', () => {
+  it('没有外观状态信息时不写空块', () => {
     const prompt = buildSystemPrompt(card, [], undefined, false, ['neutral'], { stage: {} })
-    expect(prompt).not.toContain('【你此刻的皮套】')
+    expect(prompt).not.toContain('【你此刻的外观状态】')
   })
 
   it('稳定提示不含易变状态，易变内容单独成块', () => {
@@ -73,7 +73,7 @@ describe('表演资源注入提示词', () => {
     })
     expect(stable).not.toContain('【你记得的事】')
     expect(stable).not.toContain('【你此刻的自身状态】')
-    expect(stable).not.toContain('【你此刻的皮套】')
+    expect(stable).not.toContain('【你此刻的外观状态】')
 
     const dynamic = buildDynamicContextBlock({
       selfState: state,
@@ -81,7 +81,7 @@ describe('表演资源注入提示词', () => {
       memoryBlock: '【你记得的事】\n用户喜欢猫',
     })
     expect(dynamic).toContain('【你此刻的自身状态】')
-    expect(dynamic).toContain('【你此刻的皮套】')
+    expect(dynamic).toContain('【你此刻的外观状态】')
     expect(dynamic).toContain('【你记得的事】')
   })
 

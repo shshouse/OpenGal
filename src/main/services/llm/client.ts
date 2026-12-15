@@ -148,6 +148,100 @@ function cacheNote(usage?: LLMUsage): string {
   return ` prompt=${usage.promptTokens} cached=${usage.cachedTokens}(${ratio}%)`
 }
 
+export interface InternalStreamCallbacks {
+  onContent: (delta: string) => void
+  onReasoning?: (delta: string) => void
+  onToolCalls?: (calls: import('@shared/types').ToolCall[]) => void
+  onUsage?: (usage: LLMUsage) => void
+}
+
+export async function streamLLM(
+  request: LLMRequest,
+  callbacks: InternalStreamCallbacks,
+  externalSignal?: AbortSignal,
+): Promise<void> {
+  const settings = resolveSettings(request)
+  const adapter = chooseAdapter(settings)
+  const controller = new AbortController()
+  const onExternalAbort = (): void => controller.abort()
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
+
+  const STREAM_IDLE_MS = 90_000
+  const STREAM_HARD_CAP_MS = 600_000
+  const startedAt = Date.now()
+  let lastUsage: LLMUsage | undefined
+  let toolCallCount = 0
+  let contentChars = 0
+  let reasoningChars = 0
+  const contentBuf: string[] = []
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+  const hardTimer = setTimeout(() => {
+    logBus.warn('llm', '流总时长超过硬上限，强制中断')
+    controller.abort()
+  }, STREAM_HARD_CAP_MS)
+  const armIdle = (): void => {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      logBus.warn('llm', `流空闲超过 ${STREAM_IDLE_MS / 1000}s，判定挂起并中断`)
+      controller.abort()
+    }, STREAM_IDLE_MS)
+  }
+  armIdle()
+
+  logBus.info(
+    'llm',
+    `请求开始 (session-stream) provider=${settings.provider} model=${settings.modelName}`,
+    describeRequest(request),
+  )
+
+  try {
+    await adapter.chatStream(
+      {
+        messages: toApiMessages(request.messages),
+        config: settings,
+        signal: controller.signal,
+        tools: request.tools,
+        toolChoice: request.toolChoice,
+      },
+      {
+        onContent: (delta) => {
+          armIdle()
+          contentChars += delta.length
+          contentBuf.push(delta)
+          callbacks.onContent(delta)
+        },
+        onReasoning: (delta) => {
+          armIdle()
+          reasoningChars += delta.length
+          callbacks.onReasoning?.(delta)
+        },
+        onToolCalls: (calls) => {
+          armIdle()
+          toolCallCount += calls.length
+          callbacks.onToolCalls?.(calls)
+        },
+        onWarning: (msg) => {
+          logBus.warn('llm', msg)
+        },
+        onUsage: (usage) => {
+          lastUsage = usage
+          callbacks.onUsage?.(usage)
+        },
+      },
+    )
+    logBus.info(
+      'llm',
+      `请求完成 (session-stream) content=${contentChars}字${toolCallCount > 0 ? ` tools=${toolCallCount}` : ''} reasoning=${reasoningChars}字 耗时=${Math.round((Date.now() - startedAt) / 1000)}s${cacheNote(lastUsage)}`,
+      contentBuf.join('').slice(0, 300),
+    )
+  } finally {
+    externalSignal?.removeEventListener('abort', onExternalAbort)
+    if (idleTimer) clearTimeout(idleTimer)
+    clearTimeout(hardTimer)
+  }
+}
+
 export async function callLLMStream(
   request: LLMRequest,
   streamId: string,

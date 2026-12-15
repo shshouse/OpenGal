@@ -1,7 +1,7 @@
 import type { LifeLogEntry, RoleStateSnapshot } from '../role/types'
 
 export type LifeAction =
-  | { type: 'speak'; line: string }
+  | { type: 'speak'; line: string; rawLine?: string; emotion?: string }
   | { type: 'write_diary'; title: string; content: string }
   | { type: 'search_interest'; query: string }
   | { type: 'change_outfit'; outfitId: string }
@@ -39,9 +39,15 @@ const MAX_TICK_SEC = 1800
 const DEFAULT_TICK_SEC = 90
 const RECORD_LANGUAGE = '简体中文'
 const INLINE_PERFORMANCE_TAG = /<\s*[ea]\s*:\s*[^<>]*?\s*>/gi
+const FIRST_EMOTION_TAG = /<\s*e\s*:\s*([^<>\s]+)\s*>/i
 
 function stripPerformanceTags(text: string): string {
   return text.replace(INLINE_PERFORMANCE_TAG, '').replace(/\s{2,}/g, ' ').trim()
+}
+
+function extractFirstEmotion(text: string): string | undefined {
+  const m = FIRST_EMOTION_TAG.exec(text)
+  return m?.[1]?.trim() || undefined
 }
 
 export function clampTickSec(sec: unknown): number {
@@ -55,7 +61,11 @@ export function clampEnergy(current: number, delta: unknown): number {
   return Math.max(5, Math.min(100, current + d))
 }
 
-export function buildLifeTickMessages(ctx: LifeTickContext): Array<{ role: 'system' | 'user'; content: string }> {
+/**
+ * 构建附加在主对话冻结前缀末尾的无痕 Life 自主思考尾块：
+ * 不改动前面的静态 System Prompt 与聊天历史，直接命中主会话已预热的前缀复用。
+ */
+export function buildSharedPrefixLifeTail(ctx: Omit<LifeTickContext, 'personaSummary' | 'recentChatLines'>): string {
   const date = new Date(ctx.now)
   const hh = String(date.getHours()).padStart(2, '0')
   const mm = String(date.getMinutes()).padStart(2, '0')
@@ -63,55 +73,58 @@ export function buildLifeTickMessages(ctx: LifeTickContext): Array<{ role: 'syst
     ? `可用服装 ID：${ctx.availableOutfits.join(', ')}`
     : '无额外可切换服装'
 
-  const system = [
-    `你是「${ctx.roleName}」，真实地生活在用户的电脑里（Life 模式持续自主循环）。`,
-    `核心人设：${ctx.personaSummary}`,
-    ctx.memoryBlock ? `\u000a${ctx.memoryBlock}` : '',
-    ctx.styleAnchors ? `\u000a${ctx.styleAnchors}` : '',
-    '',
-    '这不是被动问答，而是你自己的日常生活切片。请延续你刚刚在做的事或突然冒出的念头：可以查一个感兴趣的具体话题（search_interest）、看一眼对方屏幕在忙什么（observe_screen）、把刚才的感想或见闻写成一篇有细节的个人日记（write_diary）、换套合时宜的装扮（change_outfit）、或者安静休息（rest）。',
-    '只有在确实发现值得分享的内容、或者察觉对方很久没动/刚回来/在忙有趣的事想关心一句时，才选择 speak；不要每次循环都重复发问候。',
-    ctx.language ? `如果选择 speak，line 台词必须使用 ${ctx.language} 语言，可带 <e:表情> 标签。` : '',
-    `除 speak 的 line 外，thought、activity、shortTermGoal 以及 write_diary 的 title 和 content 一律使用${RECORD_LANGUAGE}，与 OpenGal 界面语言保持一致，并保持你本人的语气，不要写成机械汇报。`,
-    '不要在 thought、activity、日记正文里输出 <e:...> 一类的表情标签。',
-    !ctx.canSpeakToUser ? '注意：当前禁止主动打扰用户（不可选 speak），请做你自己的事。' : '',
-    outfitsLine,
-    '',
-    '只输出一个 JSON 对象，严禁输出 Markdown 围栏或多余解释：',
-    '{"thought":"一句符合你口吻的内心独白","mood":"neutral|happy|sad|thinking|sleepy|relaxed|excited","energyDelta":0,"activity":"简短描述你正在做什么，如翻看旧笔记/趴着打盹","shortTermGoal":"可选近期小打算","action":{"type":"rest|speak|write_diary|search_interest|change_outfit|observe_screen","line":"仅speak必填","title":"仅write_diary必填","content":"仅write_diary必填","query":"仅search_interest必填","outfitId":"仅change_outfit必填"},"nextTickSec":90}',
-    'nextTickSec 由你自己决定下次思考间隔（专注做事时设 30-90 秒，安静休息或对方忙碌时设 180-900 秒）。',
-  ]
-    .filter(Boolean)
-    .join('\u000a')
-
   const logsText = ctx.recentLifeLogs.length
     ? ctx.recentLifeLogs
         .slice(-5)
         .map((item) => `- [${item.kind}] ${item.title ? `${item.title}：` : ''}${item.content}`)
-        .join('\u000a')
+        .join('\n')
     : '（暂无近期生活记录）'
 
-  const chatText = ctx.recentChatLines.length ? ctx.recentChatLines.slice(-4).join('\u000a') : '（近期无对话）'
-
-  const user = [
-    `【当前时间】${hh}:${mm}`,
-    `【你当前状态】心情=${ctx.state.mood}，精力=${ctx.state.energy}/100，正在做=${ctx.state.currentActivity}，关系=${ctx.state.relationshipStage}`,
-    ctx.state.shortTermGoal ? `【近期打算】${ctx.state.shortTermGoal}` : '',
-    ctx.activeWindowTitle ? `【电脑前台窗口】${ctx.activeWindowTitle}` : '',
-    typeof ctx.userIdleSec === 'number' ? `【距上次互动】${ctx.userIdleSec} 秒` : '',
+  return [
+    '【内部自主生活切片（此轮为你的内心活动与自主行为决策，对方看不见本条指令）】',
+    `当前时间：${hh}:${mm}`,
+    `当前状态：心情=${ctx.state.mood}，精力=${ctx.state.energy}/100，正在做=${ctx.state.currentActivity}，关系=${ctx.state.relationshipStage}`,
+    ctx.state.shortTermGoal ? `近期打算：${ctx.state.shortTermGoal}` : '',
+    ctx.activeWindowTitle ? `电脑前台窗口：${ctx.activeWindowTitle}` : '',
+    typeof ctx.userIdleSec === 'number' ? `距上次互动：${ctx.userIdleSec} 秒` : '',
+    ctx.memoryBlock ? `\n${ctx.memoryBlock}` : '',
     '',
-    '【你刚才的生活轨迹】',
+    '你刚才的生活轨迹：',
     logsText,
     '',
-    '【最近对话片段】',
-    chatText,
+    '请结合上面我们刚才的真实对话上下文与你此刻的心绪，自然延续自己的日常：可以查一个感兴趣的具体话题（search_interest）、看一眼对方屏幕在忙什么（observe_screen）、把刚才的感想或见闻写成一篇有细节的个人日记（write_diary）、换套合时宜的装扮（change_outfit）、或者安静休息（rest）。',
+    '只有在确实有话想主动分享、或结合刚才聊天的事想自然接一句关心时，才选择 speak；不要机械重复问候。',
+    ctx.language ? `如果选择 speak，line 台词必须使用 ${ctx.language} 语言，可在句中带 <e:表情> 标签。` : '',
+    `除 speak 的 line 外，thought、activity、shortTermGoal 以及 write_diary 的 title 和 content 一律使用${RECORD_LANGUAGE}，保持你本人的语气，不要在非台词字段写 <e:...> 标签。`,
+    !ctx.canSpeakToUser ? '注意：当前请勿主动打扰对方（不可选 speak），做你自己的事即可。' : '',
+    outfitsLine,
+    '',
+    '本轮破例只输出一个 JSON 对象，严禁输出 Markdown 围栏或多余解释：',
+    '{"thought":"一句符合你口吻的内心独白","mood":"neutral|happy|sad|thinking|sleepy|relaxed|excited","energyDelta":0,"activity":"简短描述你正在做什么","shortTermGoal":"可选近期小打算","action":{"type":"rest|speak|write_diary|search_interest|change_outfit|observe_screen","line":"仅speak必填","title":"仅write_diary必填","content":"仅write_diary必填","query":"仅search_interest必填","outfitId":"仅change_outfit必填"},"nextTickSec":90}',
+    'nextTickSec 由你自己决定下次思考间隔（专注做事设 30-90 秒，安静休息或对方忙碌设 180-900 秒）。',
   ]
     .filter(Boolean)
-    .join('\u000a')
+    .join('\n')
+}
+
+export function buildLifeTickMessages(ctx: LifeTickContext): Array<{ role: 'system' | 'user'; content: string }> {
+  const system = [
+    `你是「${ctx.roleName}」，真实地生活在用户的电脑里（Life 模式持续自主循环）。`,
+    `核心人设：${ctx.personaSummary}`,
+    ctx.styleAnchors ? `\n${ctx.styleAnchors}` : '',
+    ctx.memoryBlock ? `\n${ctx.memoryBlock}` : '',
+    `除 speak 的 line 外，thought、activity、shortTermGoal 以及 write_diary 的 title 和 content 一律使用${RECORD_LANGUAGE}。`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  const chatSnippet = ctx.recentChatLines.length
+    ? `\n\n【最近对话片段】\n${ctx.recentChatLines.slice(-4).join('\n')}`
+    : ''
 
   return [
     { role: 'system', content: system },
-    { role: 'user', content: user },
+    { role: 'user', content: buildSharedPrefixLifeTail(ctx) + chatSnippet },
   ]
 }
 
@@ -152,7 +165,17 @@ export function parseLifeDecision(raw: string, allowSpeak = true): LifeDecision 
 
     let action: LifeAction = { type: 'rest' }
     if (type === 'speak' && allowSpeak && typeof rawAction.line === 'string' && rawAction.line.trim()) {
-      action = { type: 'speak', line: stripPerformanceTags(rawAction.line) }
+      const rawLine = rawAction.line.trim()
+      const cleanLine = stripPerformanceTags(rawLine)
+      const emotion = extractFirstEmotion(rawLine) ?? mood
+      if (cleanLine) {
+        action = {
+          type: 'speak',
+          line: cleanLine,
+          rawLine,
+          ...(emotion ? { emotion } : {}),
+        }
+      }
     } else if (type === 'write_diary' && typeof rawAction.content === 'string' && rawAction.content.trim()) {
       action = {
         type: 'write_diary',

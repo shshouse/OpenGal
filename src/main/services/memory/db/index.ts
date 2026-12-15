@@ -90,7 +90,12 @@ function maintainExistingRoleDbs(): void {
 }
 
 export function initMemoryDb(dataRoot: string, backupRoot?: string): Promise<void> {
-  if (readyPromise) return readyPromise
+  if (readyPromise && dataRootDir && path.resolve(dataRootDir) === path.resolve(dataRoot)) {
+    return readyPromise
+  }
+  if (dataRootDir && path.resolve(dataRootDir) !== path.resolve(dataRoot)) {
+    closeMemoryDb()
+  }
   const promise = (async () => {
     prepareMemoryDb(dataRoot, backupRoot)
     importLegacyGlobalMemoryDb(dataRoot)

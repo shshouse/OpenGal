@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Live2DModelConfig, RoleCardEntry } from '@shared/types'
-import { toModUrl } from '../infra/paths'
+import { toModUrl, toRoleUrl } from '../infra/paths'
 import { listRoleCards } from './cardLoader'
 
 const DEFAULT_PARAM_MAPPING: Live2DModelConfig['paramMapping'] = {
@@ -10,24 +10,25 @@ const DEFAULT_PARAM_MAPPING: Live2DModelConfig['paramMapping'] = {
   angleZ: 'ParamAngleZ',
   bodyAngleX: 'ParamBodyAngleX',
   eyeBallX: 'ParamEyeBallX',
-  eyeBallY: 'ParamEyeBallY'
+  eyeBallY: 'ParamEyeBallY',
 }
 
-function buildConfig(absPath: string): Live2DModelConfig {
+function buildConfig(absPath: string, owned = false): Live2DModelConfig {
   return {
     modelPath: absPath,
-    modelUrl: toModUrl(absPath),
+    modelUrl: owned ? toRoleUrl(absPath) : toModUrl(absPath),
     folderPath: path.dirname(absPath),
     modelJsonFile: path.basename(absPath),
     canvasYRatio: 0.6,
     scale: 1,
     xRatio: 0.5,
-    paramMapping: DEFAULT_PARAM_MAPPING
+    paramMapping: DEFAULT_PARAM_MAPPING,
   }
 }
+
 export function resolveDefaultModel(): Live2DModelConfig | null {
   const envModel = process.env.OPENGAL_DEFAULT_MODEL
-  if (envModel && fs.existsSync(envModel)) return buildConfig(envModel)
+  if (envModel && fs.existsSync(envModel)) return buildConfig(envModel, false)
   for (const card of listRoleCards()) {
     const fromCard = resolveModelFromCard(card)
     if (fromCard) return fromCard
@@ -38,16 +39,18 @@ export function resolveDefaultModel(): Live2DModelConfig | null {
 export function scanModel(folderPath: string, modelJsonFile: string): Live2DModelConfig | null {
   const fullPath = path.join(folderPath, modelJsonFile)
   if (!fs.existsSync(fullPath)) return null
-  return buildConfig(fullPath)
+  return buildConfig(fullPath, false)
 }
+
 export function resolveModelFromCard(card: RoleCardEntry): Live2DModelConfig | null {
   const live2d = card.performance?.live2d
   if (!live2d?.modelPath) return null
   const absPath = path.isAbsolute(live2d.modelPath)
     ? live2d.modelPath
     : path.join(card.rootPath, live2d.modelPath)
-  if (!fs.existsSync(absPath)) return null
-  const config = buildConfig(absPath)
+  const rel = path.relative(card.rootPath, absPath)
+  if (rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(absPath)) return null
+  const config = buildConfig(absPath, !card.builtin)
   if (live2d.canvasYRatio !== undefined) config.canvasYRatio = live2d.canvasYRatio
   if (live2d.scale !== undefined) config.scale = live2d.scale
   if (live2d.xRatio !== undefined) config.xRatio = live2d.xRatio

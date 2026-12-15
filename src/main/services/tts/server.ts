@@ -25,7 +25,7 @@ export interface TTSServerStatus {
   pid?: number
   message?: string
   port?: number
-  provider?: 'gpt-sovits' | 'genie'
+  provider?: 'gpt-sovits' | 'genie' | 'openai-tts'
 }
 
 let childProcess: ChildProcess | null = null
@@ -67,6 +67,9 @@ export function getTTSServerStatus(): TTSServerStatus {
   const configPort = parseTtsPort(effectiveTtsBaseURL())
   const port = getTtsPortShift()?.to ?? configPort
   const provider = config.tts.provider ?? 'gpt-sovits'
+  if (provider === 'openai-tts') {
+    return { running: true, message: '云端语音服务无需启动本地后端', provider: 'openai-tts' }
+  }
   if (reusedPort !== null) {
     return { running: true, port: reusedPort, message: '复用已有服务', provider: activeProvider ?? provider }
   }
@@ -230,6 +233,9 @@ async function waitPortFree(port: number, timeoutMs = 5_000): Promise<void> {
 
 export async function startTTSServer(): Promise<TTSServerStatus> {
   const provider = readConfig().tts.provider ?? 'gpt-sovits'
+  if (provider === 'openai-tts') {
+    return { running: true, message: '云端语音服务无需启动本地后端', provider: 'openai-tts' }
+  }
   if (childProcess && childProcess.exitCode === null) {
     // 引擎切换后旧进程作废：杀掉等端口释放，按新引擎重拉
     if (activeProvider === provider) return getTTSServerStatus()

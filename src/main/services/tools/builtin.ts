@@ -419,8 +419,8 @@ export function registerBuiltinTools(): void {
     ),
     actTool,
     changeOutfitTool,
-    ...workshopBuiltinTools,
   ]
-  for (const tool of tools) registerTool(tool.def, tool.handle)
-  logBus.info('tools', `内置工具已注册: ${tools.map((t) => t.def.function.name).join(', ')}`)
+  for (const tool of tools) registerTool(tool.def, tool.handle, 'companion')
+  for (const wsTool of workshopBuiltinTools) registerTool(wsTool.def, wsTool.handle, 'workshop')
+  logBus.info('tools', `内置工具已注册: 陪伴=${tools.length} 工坊=${workshopBuiltinTools.length}`)
 }

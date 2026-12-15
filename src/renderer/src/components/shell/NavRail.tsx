@@ -85,8 +85,24 @@ export function NavRail({
     ),
   )
 
+  const [mateOpen, setMateOpen] = React.useState(false)
+  React.useEffect(() => {
+    void window.opengal?.mate?.isOpen?.().then((res) => {
+      if (res?.success && typeof res.data === 'boolean') setMateOpen(res.data)
+    })
+    const off = window.opengal?.mate?.onStatus?.((status) => setMateOpen(status.open))
+    return () => {
+      off?.()
+    }
+  }, [])
+
   const activeLabel = activeRole?.displayName ?? activeRole?.name ?? '新建角色'
-  const avatarSrc = activeRole?.spriteFrames?.idle ?? avatarUrl ?? null
+  const avatarSrc =
+    activeRole?.avatarFileUrl ??
+    activeRole?.spriteFrames?.idle ??
+    activeRole?.layeredSpriteFrames?.baseUrl ??
+    avatarUrl ??
+    null
 
   return (
     <nav
@@ -151,7 +167,15 @@ export function NavRail({
 
       <div className="mt-auto flex flex-col items-center gap-1.5">
         {hasRoles && onOpenMate ? (
-          <RailButton icon={MonitorUp} label="桌面陪伴" onClick={onOpenMate} />
+          <RailButton
+            icon={MonitorUp}
+            label="桌面陪伴"
+            active={mateOpen}
+            onClick={() => {
+              if (mateOpen) void window.opengal.mate.close()
+              else onOpenMate()
+            }}
+          />
         ) : null}
         <RailButton
           icon={Terminal}

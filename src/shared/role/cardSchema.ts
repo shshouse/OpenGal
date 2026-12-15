@@ -1,13 +1,18 @@
-/** 角色卡校验用手写而不是 zod：读入时要归一化旧字段并过滤敏感字段，这两步 zod 不做。
- *  其余跨进程入参统一走 schemas.ts 的 zod schema。 */
 import type { LLMConfig } from '../app/config'
 import type {
+  LayeredSpritePatch,
   OutfitMode,
   PerformanceMode,
   RoleCard,
+  RoleLayeredSpriteConfig,
+  RoleLive2DConfig,
   RoleOutfit,
+  RoleResources,
+  RoleSeedMemory,
   RoleSpineConfig,
   RoleSpriteConfig,
+  RoleVoiceConfig,
+  RoleVoiceEmotionSample,
   WindowMode,
 } from './index'
 
@@ -16,7 +21,6 @@ export const CARD_SCHEMA_VERSION = 1
 const MAX_TEXT = 20_000
 const MAX_NAME = 64
 
-// 角色卡只许覆盖生成参数；endpoint 与密钥必须取自全局配置，防恶意卡劫持 LLM 流量与密钥
 const CARD_LLM_KEYS = [
   'provider',
   'modelName',
@@ -27,6 +31,8 @@ const CARD_LLM_KEYS = [
   'thinking',
   'thinkingBudget',
 ] as const
+
+const FORBIDDEN_ASSET_EXT_RE = /\.(?:ckpt|pth|pt|pkl|pickle|exe|dll|bat|cmd|ps1|vbs|msi)$/i
 
 export function sanitizeCardLlm(llm: Partial<LLMConfig> | undefined): Partial<LLMConfig> | undefined {
   if (!llm) return llm
@@ -40,28 +46,14 @@ export function sanitizeCardLlm(llm: Partial<LLMConfig> | undefined): Partial<LL
   }
   return safe
 }
+
 const COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const WINDOW_MODES: WindowMode[] = ['mate', 'theater']
 const ROLE_MODES = ['agent', 'life'] as const
-// 旧角色卡写的是 pet，读入时归一化，避免存量卡被判为非法
 const LEGACY_WINDOW_MODES: Record<string, WindowMode> = { pet: 'mate' }
-function validateAvatar(value: unknown, issues: RoleCardIssue[]): RoleCard['performance']['avatar'] {
-  if (value === undefined || value === null) return undefined
-  if (!isObject(value)) {
-    issues.push({ path: 'performance.avatar', code: 'type', message: '应为对象', severity: 'error' })
-    return undefined
-  }
-  const keys = ['x', 'y', 'radius'] as const
-  const valid = keys.every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]) && value[key] >= 0 && value[key] <= (key === 'radius' ? 0.5 : 1))
-  if (!valid) {
-    issues.push({ path: 'performance.avatar', code: 'range', message: '圆心与半径应在合法范围内', severity: 'error' })
-    return undefined
-  }
-  return { x: value.x as number, y: value.y as number, radius: value.radius as number }
-}
-
-const PERFORMANCE_MODES: PerformanceMode[] = ['live2d', 'sprite', 'auto']
+const PERFORMANCE_MODES: PerformanceMode[] = ['none', 'sprite', 'layered-sprite', 'live2d', 'spine', 'auto']
+const OUTFIT_MODES: OutfitMode[] = ['sprite', 'layered-sprite', 'spine', 'live2d']
 
 const KNOWN_KEYS = new Set([
   'schemaVersion',
@@ -85,6 +77,7 @@ const KNOWN_KEYS = new Set([
   'llm',
   'persona',
   'resources',
+  'seedMemories',
   'license',
   'credits',
   'provenance',
@@ -188,10 +181,62 @@ function relativePath(
     })
     return undefined
   }
+  if (FORBIDDEN_ASSET_EXT_RE.test(value)) {
+    issues.push({
+      path,
+      code: 'unsafe-asset',
+      message: '禁止引用含代码执行风险的模型权重或可执行文件（仅允许 .onnx 等安全数据格式）',
+      severity: 'error',
+    })
+    return undefined
+  }
   return value
 }
 
-const OUTFIT_MODES: OutfitMode[] = ['sprite', 'spine']
+function validateAvatar(value: unknown, issues: RoleCardIssue[]): RoleCard['performance']['avatar'] {
+  if (value === undefined || value === null) return undefined
+  if (!isObject(value)) {
+    issues.push({ path: 'performance.avatar', code: 'type', message: '应为对象', severity: 'error' })
+    return undefined
+  }
+  const keys = ['x', 'y', 'radius'] as const
+  const valid = keys.every(
+    (key) =>
+      typeof value[key] === 'number' &&
+      Number.isFinite(value[key]) &&
+      value[key] >= 0 &&
+      value[key] <= (key === 'radius' ? 0.5 : 1),
+  )
+  if (!valid) {
+    issues.push({ path: 'performance.avatar', code: 'range', message: '圆心与半径应在合法范围内', severity: 'error' })
+    return undefined
+  }
+  return { x: value.x as number, y: value.y as number, radius: value.radius as number }
+}
+
+function validateLive2DBlock(
+  value: unknown,
+  path: string,
+  issues: RoleCardIssue[],
+  required: boolean,
+): RoleLive2DConfig | undefined {
+  if (value === undefined) {
+    if (required) issues.push({ path, code: 'missing', message: 'live2d 模式需要该配置', severity: 'error' })
+    return undefined
+  }
+  if (!isObject(value)) {
+    issues.push({ path, code: 'type', message: '应为对象', severity: 'error' })
+    return undefined
+  }
+  const modelPath = relativePath(value.modelPath, `${path}.modelPath`, issues, required)
+  return {
+    modelPath: modelPath ?? '',
+    ...(typeof value.scale === 'number' ? { scale: value.scale } : {}),
+    ...(typeof value.xRatio === 'number' ? { xRatio: value.xRatio } : {}),
+    ...(typeof value.canvasYRatio === 'number' ? { canvasYRatio: value.canvasYRatio } : {}),
+    ...(isObject(value.paramMapping) ? { paramMapping: value.paramMapping as RoleLive2DConfig['paramMapping'] } : {}),
+  }
+}
 
 function validateSpriteBlock(
   value: unknown,
@@ -214,6 +259,74 @@ function validateSpriteBlock(
     spriteDir,
     defaultSprite,
     ...(typeof value.scale === 'number' ? { scale: value.scale } : {}),
+  }
+}
+
+function validatePatchSpec(
+  value: unknown,
+  path: string,
+  issues: RoleCardIssue[],
+): string | LayeredSpritePatch | undefined {
+  if (typeof value === 'string') {
+    return relativePath(value, path, issues, true)
+  }
+  if (isObject(value)) {
+    const patch = relativePath(value.patch, `${path}.patch`, issues, true)
+    if (!patch) return undefined
+    const x = typeof value.x === 'number' && Number.isFinite(value.x) ? value.x : undefined
+    const y = typeof value.y === 'number' && Number.isFinite(value.y) ? value.y : undefined
+    return { patch, ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) }
+  }
+  issues.push({ path, code: 'type', message: '应为相对路径字符串或 { patch, x?, y? } 对象', severity: 'error' })
+  return undefined
+}
+
+function validateLayeredSpriteBlock(
+  value: unknown,
+  path: string,
+  issues: RoleCardIssue[],
+  required: boolean,
+): RoleLayeredSpriteConfig | undefined {
+  if (value === undefined) {
+    if (required) issues.push({ path, code: 'missing', message: 'layered-sprite 模式需要该配置', severity: 'error' })
+    return undefined
+  }
+  if (!isObject(value)) {
+    issues.push({ path, code: 'type', message: '应为对象', severity: 'error' })
+    return undefined
+  }
+  const base = relativePath(value.base, `${path}.base`, issues, true)
+  if (!base) return undefined
+
+  let expressions: Record<string, string | LayeredSpritePatch> | undefined
+  if (value.expressions !== undefined) {
+    if (!isObject(value.expressions)) {
+      issues.push({ path: `${path}.expressions`, code: 'type', message: '应为表情映射对象', severity: 'error' })
+    } else {
+      const map: Record<string, string | LayeredSpritePatch> = {}
+      for (const [emo, spec] of Object.entries(value.expressions)) {
+        const cleanKey = emo.trim().slice(0, 64)
+        if (!cleanKey) continue
+        const parsed = validatePatchSpec(spec, `${path}.expressions.${cleanKey}`, issues)
+        if (parsed) map[cleanKey] = parsed
+      }
+      if (Object.keys(map).length > 0) expressions = map
+    }
+  }
+
+  const talkPatch =
+    value.talkPatch !== undefined ? validatePatchSpec(value.talkPatch, `${path}.talkPatch`, issues) : undefined
+  const blinkPatch =
+    value.blinkPatch !== undefined ? validatePatchSpec(value.blinkPatch, `${path}.blinkPatch`, issues) : undefined
+
+  return {
+    base,
+    ...(typeof value.width === 'number' && value.width > 0 ? { width: value.width } : {}),
+    ...(typeof value.height === 'number' && value.height > 0 ? { height: value.height } : {}),
+    ...(typeof value.scale === 'number' && Number.isFinite(value.scale) ? { scale: value.scale } : {}),
+    ...(expressions ? { expressions } : {}),
+    ...(talkPatch ? { talkPatch } : {}),
+    ...(blinkPatch ? { blinkPatch } : {}),
   }
 }
 
@@ -280,6 +393,16 @@ function validateOutfits(value: unknown, issues: RoleCardIssue[]): RoleOutfit[] 
       if (sprite) outfits.push({ id, name, mode, sprite })
       return
     }
+    if (mode === 'layered-sprite') {
+      const layeredSprite = validateLayeredSpriteBlock(item.layeredSprite, `${at}.layeredSprite`, issues, true)
+      if (layeredSprite) outfits.push({ id, name, mode, layeredSprite })
+      return
+    }
+    if (mode === 'live2d') {
+      const live2d = validateLive2DBlock(item.live2d, `${at}.live2d`, issues, true)
+      if (live2d) outfits.push({ id, name, mode, live2d })
+      return
+    }
     const spine = validateSpineBlock(item.spine, `${at}.spine`, issues, true)
     if (spine) outfits.push({ id, name, mode, spine })
   })
@@ -287,47 +410,45 @@ function validateOutfits(value: unknown, issues: RoleCardIssue[]): RoleOutfit[] 
 }
 
 function validatePerformance(value: unknown, issues: RoleCardIssue[]): RoleCard['performance'] {
+  if (value === undefined || value === null) {
+    return { mode: 'none' }
+  }
   if (!isObject(value)) {
-    issues.push({ path: 'performance', code: 'missing', message: '必填项缺失', severity: 'error' })
-    return { mode: 'auto' }
+    issues.push({ path: 'performance', code: 'type', message: '应为对象', severity: 'error' })
+    return { mode: 'none' }
   }
-  const mode = enumValue(value.mode, PERFORMANCE_MODES, 'performance.mode', issues, 'auto')
-
-  let live2d: RoleCard['performance']['live2d']
-  if (value.live2d !== undefined) {
-    if (!isObject(value.live2d)) {
-      issues.push({ path: 'performance.live2d', code: 'type', message: '应为对象', severity: 'error' })
-    } else {
-      const modelPath = relativePath(
-        value.live2d.modelPath,
-        'performance.live2d.modelPath',
-        issues,
-        mode === 'live2d',
-      )
-      live2d = {
-        ...(modelPath ? { modelPath } : { modelPath: '' }),
-        ...(typeof value.live2d.scale === 'number' ? { scale: value.live2d.scale } : {}),
-        ...(typeof value.live2d.xRatio === 'number' ? { xRatio: value.live2d.xRatio } : {}),
-        ...(typeof value.live2d.canvasYRatio === 'number'
-          ? { canvasYRatio: value.live2d.canvasYRatio }
-          : {}),
-      }
-    }
-  } else if (mode === 'live2d') {
-    issues.push({ path: 'performance.live2d', code: 'missing', message: 'live2d 模式需要该配置', severity: 'error' })
-  }
-
+  const mode = enumValue(value.mode, PERFORMANCE_MODES, 'performance.mode', issues, 'none')
+  const avatarFile =
+    value.avatarFile !== undefined
+      ? relativePath(value.avatarFile, 'performance.avatarFile', issues, false)
+      : undefined
+  const live2d = validateLive2DBlock(value.live2d, 'performance.live2d', issues, mode === 'live2d')
   const sprite = validateSpriteBlock(value.sprite, 'performance.sprite', issues, mode === 'sprite')
+  const layeredSprite = validateLayeredSpriteBlock(
+    value.layeredSprite,
+    'performance.layeredSprite',
+    issues,
+    mode === 'layered-sprite',
+  )
+  const spine = validateSpineBlock(value.spine, 'performance.spine', issues, mode === 'spine')
 
   const preferred = Array.isArray(value.preferred)
-    ? value.preferred.filter((item): item is 'live2d' | 'sprite' => item === 'live2d' || item === 'sprite')
+    ? value.preferred.filter(
+        (item): item is 'live2d' | 'sprite' | 'layered-sprite' | 'spine' =>
+          item === 'live2d' || item === 'sprite' || item === 'layered-sprite' || item === 'spine',
+      )
     : undefined
 
   const avatar = validateAvatar(value.avatar, issues)
   let transform: RoleCard['performance']['transform']
   if (value.transform !== undefined) {
     const rawTransform: unknown = value.transform
-    if (!isObject(rawTransform) || !['scale', 'xRatio', 'yRatio'].every((key) => typeof rawTransform[key] === 'number' && Number.isFinite(rawTransform[key]))) {
+    if (
+      !isObject(rawTransform) ||
+      !['scale', 'xRatio', 'yRatio'].every(
+        (key) => typeof rawTransform[key] === 'number' && Number.isFinite(rawTransform[key]),
+      )
+    ) {
       issues.push({ path: 'performance.transform', code: 'type', message: '应为缩放与位置数值', severity: 'error' })
     } else {
       transform = {
@@ -357,12 +478,146 @@ function validatePerformance(value: unknown, issues: RoleCardIssue[]): RoleCard[
   return {
     mode,
     ...(preferred?.length ? { preferred } : {}),
+    ...(avatarFile ? { avatarFile } : {}),
     ...(live2d ? { live2d } : {}),
     ...(sprite ? { sprite } : {}),
+    ...(layeredSprite ? { layeredSprite } : {}),
+    ...(spine ? { spine } : {}),
     ...(avatar ? { avatar } : {}),
     ...(transform ? { transform } : {}),
     ...(outfits ? { outfits, defaultOutfit } : {}),
   }
+}
+
+function validateResources(value: unknown, issues: RoleCardIssue[]): RoleResources | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!isObject(value)) {
+    issues.push({ path: 'resources', code: 'type', message: '应为对象', severity: 'warning' })
+    return undefined
+  }
+  const expressions = Array.isArray(value.expressions)
+    ? value.expressions
+        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        .map((x) => x.trim().slice(0, 64))
+        .slice(0, 64)
+    : undefined
+  const motions = Array.isArray(value.motions)
+    ? value.motions
+        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        .map((x) => x.trim().slice(0, 64))
+        .slice(0, 64)
+    : undefined
+  let motionLabels: Record<string, string> | undefined
+  if (isObject(value.motionLabels)) {
+    const labels: Record<string, string> = {}
+    for (const [k, v] of Object.entries(value.motionLabels)) {
+      if (typeof v === 'string' && k.trim() && v.trim()) {
+        labels[k.trim().slice(0, 64)] = v.trim().slice(0, 120)
+      }
+    }
+    if (Object.keys(labels).length > 0) motionLabels = labels
+  }
+  if (!expressions?.length && !motions?.length && !motionLabels) return undefined
+  return {
+    ...(expressions?.length ? { expressions } : {}),
+    ...(motions?.length ? { motions } : {}),
+    ...(motionLabels ? { motionLabels } : {}),
+  }
+}
+
+function validateVoice(value: unknown, issues: RoleCardIssue[]): RoleVoiceConfig | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!isObject(value)) {
+    issues.push({ path: 'voice', code: 'type', message: '应为对象', severity: 'error' })
+    return undefined
+  }
+  const rawRef = value.configRef !== undefined ? value.configRef : value.config
+  const configRef = rawRef !== undefined ? relativePath(rawRef, 'voice.configRef', issues, false) : undefined
+  const onnxModelDir =
+    value.onnxModelDir !== undefined ? relativePath(value.onnxModelDir, 'voice.onnxModelDir', issues, false) : undefined
+  const referenceAudio =
+    value.referenceAudio !== undefined
+      ? relativePath(value.referenceAudio, 'voice.referenceAudio', issues, false)
+      : undefined
+
+  let emotions: Record<string, RoleVoiceEmotionSample> | undefined
+  if (value.emotions !== undefined) {
+    if (!isObject(value.emotions)) {
+      issues.push({ path: 'voice.emotions', code: 'type', message: '应为情绪样本映射对象', severity: 'error' })
+    } else {
+      const map: Record<string, RoleVoiceEmotionSample> = {}
+      for (const [emo, sample] of Object.entries(value.emotions)) {
+        const key = emo.trim().slice(0, 64)
+        if (!key || !isObject(sample)) continue
+        const refAudio =
+          sample.referenceAudio !== undefined
+            ? relativePath(sample.referenceAudio, `voice.emotions.${key}.referenceAudio`, issues, false)
+            : undefined
+        const refText = typeof sample.referenceText === 'string' ? sample.referenceText.trim().slice(0, 1000) : undefined
+        const refLang =
+          typeof sample.referenceLanguage === 'string' ? sample.referenceLanguage.trim().slice(0, 16) : undefined
+        const cloudVoice = typeof sample.cloudVoice === 'string' ? sample.cloudVoice.trim().slice(0, 128) : undefined
+        const cloudStyle = typeof sample.cloudStyle === 'string' ? sample.cloudStyle.trim().slice(0, 64) : undefined
+        if (refAudio || refText || cloudVoice || cloudStyle) {
+          map[key] = {
+            ...(refAudio ? { referenceAudio: refAudio } : {}),
+            ...(refText ? { referenceText: refText } : {}),
+            ...(refLang ? { referenceLanguage: refLang } : {}),
+            ...(cloudVoice ? { cloudVoice } : {}),
+            ...(cloudStyle ? { cloudStyle } : {}),
+          }
+        }
+      }
+      if (Object.keys(map).length > 0) emotions = map
+    }
+  }
+
+  return {
+    ...(typeof value.engine === 'string' ? { engine: value.engine.trim().slice(0, 64) } : {}),
+    ...(typeof value.modelFormat === 'string' ? { modelFormat: value.modelFormat.trim().slice(0, 32) } : {}),
+    ...(configRef !== undefined ? { configRef } : {}),
+    ...(typeof value.characterName === 'string' && value.characterName.trim()
+      ? { characterName: value.characterName.trim().slice(0, 64) }
+      : {}),
+    ...(onnxModelDir ? { onnxModelDir } : {}),
+    ...(referenceAudio ? { referenceAudio } : {}),
+    ...(typeof value.referenceText === 'string' && value.referenceText.trim()
+      ? { referenceText: value.referenceText.trim().slice(0, 1000) }
+      : {}),
+    ...(typeof value.referenceLanguage === 'string' && value.referenceLanguage.trim()
+      ? { referenceLanguage: value.referenceLanguage.trim().slice(0, 16) }
+      : {}),
+    ...(typeof value.outputLanguage === 'string' && value.outputLanguage.trim()
+      ? { outputLanguage: value.outputLanguage.trim().slice(0, 16) }
+      : {}),
+    ...(typeof value.cloudVoice === 'string' && value.cloudVoice.trim()
+      ? { cloudVoice: value.cloudVoice.trim().slice(0, 128) }
+      : {}),
+    ...(emotions ? { emotions } : {}),
+  }
+}
+
+function validateSeedMemories(value: unknown, issues: RoleCardIssue[]): RoleSeedMemory[] | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value)) {
+    issues.push({ path: 'seedMemories', code: 'type', message: '应为数组', severity: 'warning' })
+    return undefined
+  }
+  const out: RoleSeedMemory[] = []
+  for (const item of value.slice(0, 100)) {
+    if (!isObject(item) || typeof item.text !== 'string' || !item.text.trim()) continue
+    const kind = item.kind === 'episode' ? 'episode' : 'fact'
+    const entity =
+      item.entity === 'character' || item.entity === 'relationship' || item.entity === 'user'
+        ? item.entity
+        : 'character'
+    const importance =
+      typeof item.importance === 'number' && Number.isFinite(item.importance)
+        ? Math.min(10, Math.max(1, Math.round(item.importance)))
+        : 6
+    out.push({ kind, entity, text: item.text.trim().slice(0, 500), importance })
+  }
+  return out.length > 0 ? out : undefined
 }
 
 function validatePersona(value: unknown, issues: RoleCardIssue[]): RoleCard['persona'] {
@@ -388,7 +643,6 @@ function validatePersona(value: unknown, issues: RoleCardIssue[]): RoleCard['per
   }
 }
 
-/** 有 error 即不可用；未知字段只记 warning。 */
 export function validateRoleCard(raw: unknown, folderName = ''): RoleCardValidation {
   const issues: RoleCardIssue[] = []
   if (!isObject(raw)) {
@@ -423,7 +677,6 @@ export function validateRoleCard(raw: unknown, folderName = ''): RoleCardValidat
   let id = folderName
   if (raw.id !== undefined) {
     if (typeof raw.id !== 'string' || !ID_RE.test(raw.id)) {
-      // 非法 id 回退到目录名，避免拒绝旧卡
       issues.push({
         path: 'id',
         code: 'format',
@@ -458,20 +711,9 @@ export function validateRoleCard(raw: unknown, folderName = ''): RoleCardValidat
     }
   }
 
-  let voice: RoleCard['voice']
-  if (raw.voice !== undefined) {
-    if (!isObject(raw.voice)) {
-      issues.push({ path: 'voice', code: 'type', message: '应为对象', severity: 'error' })
-    } else {
-      const rawRef = raw.voice.configRef !== undefined ? raw.voice.configRef : raw.voice.config
-      voice = {
-        ...(typeof raw.voice.engine === 'string' ? { engine: raw.voice.engine.slice(0, 64) } : {}),
-        ...(rawRef !== undefined
-          ? { configRef: relativePath(rawRef, 'voice.configRef', issues, false) ?? '' }
-          : {}),
-      }
-    }
-  }
+  const voice = validateVoice(raw.voice, issues)
+  const resources = validateResources(raw.resources, issues)
+  const seedMemories = validateSeedMemories(raw.seedMemories, issues)
 
   let asr: RoleCard['asr']
   if (raw.asr !== undefined) {
@@ -551,6 +793,8 @@ export function validateRoleCard(raw: unknown, folderName = ''): RoleCardValidat
     ...(examples ? { examples } : {}),
     ...(describe ? { describe } : {}),
     ...(activeOutfitId ? { activeOutfitId } : {}),
+    ...(resources ? { resources } : {}),
+    ...(seedMemories ? { seedMemories } : {}),
     ...(voice ? { voice } : {}),
     ...(asr ? { asr } : {}),
     ...(isObject(raw.llm) ? { llm: sanitizeCardLlm(raw.llm) } : {}),

@@ -50,6 +50,13 @@ export const IpcChannels = {
     setIgnoreMouse: 'mate:setIgnoreMouse',
     setDrawerOpen: 'mate:setDrawerOpen',
     openStudio: 'mate:openStudio',
+    status: 'mate:status',
+    isOpen: 'mate:isOpen',
+  },
+  session: {
+    send: 'session:send',
+    abort: 'session:abort',
+    event: 'session:event',
   },
   mods: {
     list: 'mods:list',
@@ -93,6 +100,8 @@ export const IpcChannels = {
     createBlank: 'role:createBlank',
     delete: 'role:delete',
     exportFolder: 'role:exportFolder',
+    exportCardZip: 'role:exportCardZip',
+    exportBackupZip: 'role:exportBackupZip',
     getState: 'role:getState',
     patchState: 'role:patchState',
     lifeLogs: 'role:lifeLogs',
@@ -114,6 +123,7 @@ export const IpcChannels = {
   },
   tts: {
     speak: 'tts:speak',
+    saveVoice: 'tts:saveVoice',
     cancel: 'tts:cancel',
     ping: 'tts:ping',
     reset: 'tts:reset',

@@ -40,6 +40,21 @@ interface ChatState {
   switchSession: (roleId: string | null) => void
   ensureHydrated: (roleId: string) => Promise<void>
   reloadSession: (roleId: string) => Promise<void>
+  beginRemoteTurn: (roleId: string) => void
+  upsertCommittedMessage: (roleId: string, message: ChatMessage, toolCalls?: ToolCallRecord[]) => void
+  finishRemoteTurn: (
+    roleId: string,
+    finalMessage?: ChatMessage,
+    errorText?: string | null,
+    toolCalls?: ToolCallRecord[],
+  ) => void
+  applySavedVoice: (
+    roleId: string,
+    match: { dbId?: number; clientId?: string },
+    voiceUrl: string,
+    voiceRelPath: string,
+    voiceDurationMs?: number,
+  ) => void
   setMessageTranslation: (
     roleId: string,
     originalText: string,
@@ -218,6 +233,98 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return { sessions, hydratedIds, messages: loaded }
       }
       return { sessions, hydratedIds }
+    })
+  },
+  beginRemoteTurn: (roleId) => {
+    set((state) => {
+      if (state.sessionId !== roleId) return state
+      return { isSending: true, error: null, streamingSegments: [] }
+    })
+  },
+  upsertCommittedMessage: (roleId, message, toolCalls) => {
+    const plainText =
+      typeof message.content === 'string'
+        ? message.content
+        : message.content
+            .filter((p) => p.type === 'text')
+            .map((p) => p.text)
+            .join('\n')
+    const images = Array.isArray(message.content)
+      ? message.content
+          .filter((p): p is Extract<MessageContentPart, { type: 'image_url' }> => p.type === 'image_url')
+          .map((p) => p.image_url.url)
+      : undefined
+
+    const wrapped: PersistedAssistantMessage | PersistedUserMessage =
+      message.role === 'user'
+        ? {
+            ...message,
+            userText: plainText,
+            ...(images && images.length > 0 ? { images } : {}),
+          }
+        : {
+            ...message,
+            ...(toolCalls && toolCalls.length > 0 ? { toolCalls } : {}),
+          }
+
+    set((state) => {
+      const curList =
+        state.sessionId === roleId ? state.messages : (state.sessions[roleId]?.messages ?? [])
+      const existingIdx = curList.findIndex(
+        (m) =>
+          (typeof message.dbId === 'number' && m.dbId === message.dbId) ||
+          (Boolean(message.clientId) && m.clientId === message.clientId),
+      )
+      const nextList =
+        existingIdx >= 0
+          ? curList.map((m, i) => (i === existingIdx ? { ...m, ...wrapped } : m))
+          : [...curList, wrapped]
+      const sessions = { ...state.sessions, [roleId]: { messages: nextList } }
+      if (state.sessionId === roleId) {
+        suppressPersist++
+        return { sessions, messages: nextList }
+      }
+      return { sessions }
+    })
+  },
+  finishRemoteTurn: (roleId, finalMessage, errorText, toolCalls) => {
+    if (finalMessage) {
+      get().upsertCommittedMessage(roleId, finalMessage, toolCalls)
+    }
+    set((state) => {
+      if (state.sessionId !== roleId) return state
+      return {
+        isSending: false,
+        streamingSegments: [],
+        ...(errorText !== undefined ? { error: errorText } : {}),
+      }
+    })
+  },
+  applySavedVoice: (roleId, match, voiceUrl, voiceRelPath, voiceDurationMs) => {
+    set((state) => {
+      const curList =
+        state.sessionId === roleId ? state.messages : (state.sessions[roleId]?.messages ?? [])
+      let changed = false
+      const nextList = curList.map((m) => {
+        const hit =
+          (typeof match.dbId === 'number' && m.dbId === match.dbId) ||
+          (Boolean(match.clientId) && m.clientId === match.clientId)
+        if (!hit) return m
+        changed = true
+        return {
+          ...m,
+          voiceUrl,
+          voiceRelPath,
+          ...(typeof voiceDurationMs === 'number' ? { voiceDurationMs } : {}),
+        }
+      })
+      if (!changed) return state
+      const sessions = { ...state.sessions, [roleId]: { messages: nextList } }
+      if (state.sessionId === roleId) {
+        suppressPersist++
+        return { sessions, messages: nextList }
+      }
+      return { sessions }
     })
   },
   setMessageTranslation: (roleId, originalText, translation, translationLang) => {

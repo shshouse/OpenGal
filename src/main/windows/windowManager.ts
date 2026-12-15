@@ -107,8 +107,6 @@ export class WindowManager {
   }
 
   createMainWindow(): BrowserWindow {
-    // 对话、语音和记忆管线属于窗口渲染进程；切换窗口时销毁旧窗口，避免两套管线并行写库。
-    this.closeMateWindow()
     if (this.main && !this.main.isDestroyed()) {
       if (this.main.isMinimized()) this.main.restore()
       this.main.show()
@@ -209,15 +207,19 @@ export class WindowManager {
     return { open: this.mateDrawerOpen }
   }
 
+  isMateOpen(): boolean {
+    return Boolean(this.mate && !this.mate.isDestroyed())
+  }
+
+  private broadcastMateStatus(open: boolean): void {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IpcChannels.mate.status, { open })
+      }
+    }
+  }
+
   openMateWindow(): { success: true } {
-    if (this.mate && !this.mate.isDestroyed()) {
-      this.mate.focus()
-      return { success: true }
-    }
-    if (this.main && !this.main.isDestroyed()) {
-      this.main.destroy()
-      this.main = null
-    }
     if (this.mate && !this.mate.isDestroyed()) {
       this.mate.focus()
       return { success: true }
@@ -245,6 +247,7 @@ export class WindowManager {
     this.mate.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     this.mate.setContentProtection?.(this.excludeSelf)
     setUIState({ mate: { open: true } })
+    this.broadcastMateStatus(true)
     const saveBounds = (): void => {
       if (!this.mate || this.mate.isDestroyed() || this.mateDrawerOpen) return
       try {
@@ -262,6 +265,7 @@ export class WindowManager {
       this.mateDrawerOpen = false
       setUIState({ mate: { open: false } })
       this.mate = null
+      this.broadcastMateStatus(false)
     })
     return { success: true }
   }
@@ -272,7 +276,19 @@ export class WindowManager {
     }
     this.mate = null
     setUIState({ mate: { open: false } })
+    this.broadcastMateStatus(false)
     return { success: true }
+  }
+
+  closeAllForQuit(): void {
+    if (this.mate && !this.mate.isDestroyed()) {
+      this.mate.destroy()
+      this.mate = null
+    }
+    if (this.main && !this.main.isDestroyed()) {
+      this.main.destroy()
+      this.main = null
+    }
   }
 
   dragMateStart(): void {

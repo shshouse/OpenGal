@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowDown } from 'lucide-react'
+import { ArrowDown, Loader2, Square, Volume2 } from 'lucide-react'
 import type { ChatMessage, RoleAvatarRegion } from '@shared/types'
 import { RoleAvatar } from '@/components/role/RoleAvatar'
 import { cn } from '@/lib/utils'
@@ -7,6 +7,7 @@ import { useChatStore } from '@/features/chat/chatStore'
 import { useRoleStore } from '@/features/role/roleStore'
 import { useSpokenLineStore } from '@/features/speech/spokenLine'
 import { displaySubtitle, subtitleForSegment, useSubtitleStore } from '@/features/speech/subtitles'
+import { toggleBubbleVoice, useVoiceBubbleStore } from '@/features/speech/voiceBubblePlayer'
 import { formatPreviewTime, messageImages, messageText } from '@/features/chat/sessionPreview'
 
 interface Props {
@@ -17,7 +18,15 @@ interface Props {
   showAvatar?: boolean
 }
 
+function formatVoiceDuration(ms?: number): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return ''
+  return `${Math.max(1, Math.round(ms / 1000))}"`
+}
+
 function MessageRow({
+  bubbleKey,
+  roleId,
+  message,
   text,
   images,
   time,
@@ -29,6 +38,9 @@ function MessageRow({
   pending,
   showAvatar,
 }: {
+  bubbleKey: string
+  roleId: string | null
+  message?: ChatMessage
   text: string
   images: string[]
   time: string
@@ -40,6 +52,15 @@ function MessageRow({
   pending?: boolean
   showAvatar: boolean
 }): React.JSX.Element {
+  const voiceActiveKey = useVoiceBubbleStore((s) => s.activeKey)
+  const voiceStatus = useVoiceBubbleStore((s) => s.status)
+  const voiceError = useVoiceBubbleStore((s) => (s.activeKey === bubbleKey ? s.errorText : null))
+
+  const isThisPlaying = voiceActiveKey === bubbleKey && voiceStatus === 'playing'
+  const isThisSynthesizing = voiceActiveKey === bubbleKey && voiceStatus === 'synthesizing'
+  const canPlayVoice = !isUser && !pending && Boolean(roleId) && Boolean(text.trim())
+  const durationLabel = formatVoiceDuration(message?.voiceDurationMs)
+
   return (
     <div className={cn('flex items-start gap-2.5', isUser && 'flex-row-reverse')}>
       {showAvatar && !isUser && avatarRegion ? (
@@ -82,9 +103,50 @@ function MessageRow({
             </div>
           ) : null}
         </div>
-        {time ? (
-          <div className="mt-1 text-xs tabular-nums text-muted-foreground">{time}</div>
-        ) : null}
+        <div className={cn('mt-1 flex items-center gap-2 text-xs text-muted-foreground', isUser && 'justify-end')}>
+          {canPlayVoice && roleId ? (
+            <button
+              type="button"
+              disabled={isThisSynthesizing}
+              onClick={() =>
+                void toggleBubbleVoice({
+                  key: bubbleKey,
+                  roleId,
+                  dbId: message?.dbId,
+                  clientId: message?.clientId,
+                  plainText: message ? messageText(message) : text,
+                  rawPerformance: message?.rawPerformance,
+                  emotion: typeof message?.emotion === 'string' ? message.emotion : undefined,
+                  existingVoiceUrl: message?.voiceUrl,
+                })
+              }
+              title={message?.voiceUrl ? '播放本地语音' : '点击生成并播放语音'}
+              className={cn(
+                'inline-flex h-5 items-center gap-1 rounded px-1.5 text-xs transition-colors',
+                isThisPlaying
+                  ? 'bg-brand/15 text-brand'
+                  : 'hover:bg-accent hover:text-foreground',
+              )}
+            >
+              {isThisSynthesizing ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : isThisPlaying ? (
+                <Square className="size-2.5 fill-current" />
+              ) : (
+                <Volume2 className="size-3" />
+              )}
+              <span>
+                {isThisSynthesizing
+                  ? '生成中'
+                  : isThisPlaying
+                    ? '停止'
+                    : durationLabel || '语音'}
+              </span>
+            </button>
+          ) : null}
+          {time ? <span className="tabular-nums">{time}</span> : null}
+          {voiceError ? <span className="text-destructive">{voiceError}</span> : null}
+        </div>
       </div>
     </div>
   )
@@ -110,7 +172,6 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
     return last ? subtitle(messageText(last as ChatMessage)) : ''
   }
 
-  // 有语音时文字跟发声逐句推进；语音被跳过或没启用时整段显示。
   function currentText(): string {
     if (spoken.mode === 'speech') {
       const spokenRoleId = spoken.roleId
@@ -124,7 +185,6 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
     return first ? subtitle(first) : latestReply()
   }
 
-  // 只在生成中显示临时气泡；已落库的消息由消息列表负责，避免同一句出现两次
   const isStreaming = streamingSegments.length > 0
   const visible = isStreaming ? currentText() : ''
   const renderedMessages = isStreaming && messages[messages.length - 1]?.role === 'assistant'
@@ -137,7 +197,6 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
     if (el && atBottomRef.current) el.scrollTop = el.scrollHeight
   }, [messages.length, visible, roleId])
 
-  // 聊天页从隐藏切回来时容器才拿到真实高度，需要补一次贴底
   React.useEffect(() => {
     const el = scrollRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -194,9 +253,13 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
                   : raw
               const images = messageImages(message as ChatMessage)
               if (!text && images.length === 0) return null
+              const bubbleKey = String(message.dbId ?? message.clientId ?? `${message.role}-${index}`)
               return (
                 <MessageRow
-                  key={message.dbId ?? `${message.role}-${index}`}
+                  key={bubbleKey}
+                  bubbleKey={bubbleKey}
+                  roleId={roleId}
+                  message={message as ChatMessage}
                   text={text}
                   images={images}
                   time={formatPreviewTime(message.ts ?? null)}
@@ -213,6 +276,8 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
           {visible ? (
             <div aria-live="polite">
               <MessageRow
+                bubbleKey="streaming-pending"
+                roleId={roleId}
                 text={visible}
                 images={[]}
                 time=""

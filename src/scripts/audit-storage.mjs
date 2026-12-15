@@ -41,7 +41,7 @@ function checkExternalizedWrites() {
     const source = findSource(name)
     if (!source) continue
     const writesMessages = /INSERT INTO messages|saveChatMessages\(/.test(source.text)
-    if (writesMessages && !source.text.includes('externalizeMessage')) {
+    if (writesMessages && !source.text.includes('externalizeMessage') && !source.text.includes('externalizeRoleMessage')) {
       report('high', '写消息时未做附件外置，base64 会直接进库', name)
     }
   }

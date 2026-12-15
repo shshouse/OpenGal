@@ -1,9 +1,10 @@
 import { openRoleDb } from '../db/core'
 import type { SummaryRow } from '../model/types'
 
-export function listSummaries(roleId: string): SummaryRow[] {
+export function listSummaries(roleId: string, roomId = 'direct'): SummaryRow[] {
   return openRoleDb(roleId).port.query<SummaryRow>(
-    'SELECT start_ts, end_ts, text, message_count FROM summaries ORDER BY created_at',
+    'SELECT id, room_id, from_msg_id, to_msg_id, start_ts, end_ts, text, message_count FROM summaries WHERE room_id = ? ORDER BY created_at, id',
+    [roomId],
   )
 }
 
@@ -24,8 +25,17 @@ export function addSummary(roleId: string, s: SummaryRow): void {
   const handle = openRoleDb(roleId)
   handle.port.transaction(() => {
     handle.port.run(
-      'INSERT INTO summaries(start_ts, end_ts, text, message_count, created_at) VALUES(?, ?, ?, ?, ?)',
-      [s.start_ts, s.end_ts, s.text, s.message_count, Date.now()],
+      'INSERT INTO summaries(room_id, from_msg_id, to_msg_id, start_ts, end_ts, text, message_count, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        s.room_id ?? 'direct',
+        s.from_msg_id ?? null,
+        s.to_msg_id ?? null,
+        s.start_ts,
+        s.end_ts,
+        s.text,
+        s.message_count,
+        Date.now(),
+      ],
     )
   })
 }

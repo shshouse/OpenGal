@@ -140,7 +140,7 @@ describe('memory persistence pipeline', () => {
       const synced = listUnarchivedMessages('c1')
       assert.strictEqual(synced.length, 2)
       assert.strictEqual(synced[0].role, 'user')
-      assert.strictEqual((JSON.parse(synced[0].content) as { content: string }).content, '你好')
+      assert.strictEqual(synced[0].content, '你好')
       assert.ok(fs.existsSync(path.join(root, 'roles', 'c1', 'memory.db')))
       assert.ok(fs.statSync(path.join(root, 'roles', 'c1', 'memory.db')).size > 0)
       appendMessage({ role_id: 'c1', role: 'user', content: '"再来一条"', ts: Date.now(), archived: 0 })

@@ -11,13 +11,28 @@ interface Segment {
   color: string
 }
 
-async function buildSegments(): Promise<{ segments: Segment[]; total: number; max: number } | null> {
+async function buildSegments(): Promise<{
+  segments: Segment[]
+  total: number
+  max: number
+  reusePercent?: number
+  reusedTokens?: number
+  promptTokens?: number
+} | null> {
   const res = await window.opengal.config.get()
   const globalMax = res.data?.llm?.contextWindow ?? res.data?.llm?.maxTokens ?? 4096
   setGlobalContextWindow(globalMax)
   const usage = getContextUsage()
   if (!usage) return null
-  const { systemTokens, memoryTokens, historyTokens, totalTokens, maxTokens } = usage
+  const {
+    systemTokens,
+    memoryTokens,
+    historyTokens,
+    totalTokens,
+    maxTokens,
+    lastPromptTokens,
+    lastCachedTokens,
+  } = usage
   const freeTokens = Math.max(0, maxTokens - totalTokens)
   const segments: Segment[] = [
     { label: '系统提示词', tokens: systemTokens, color: '#8b5cf6' },
@@ -25,7 +40,22 @@ async function buildSegments(): Promise<{ segments: Segment[]; total: number; ma
     { label: '对话历史', tokens: historyTokens, color: '#f59e0b' },
     { label: '未使用', tokens: freeTokens, color: '#27272a' },
   ]
-  return { segments, total: totalTokens, max: maxTokens }
+  const hasReuse =
+    typeof lastPromptTokens === 'number' &&
+    lastPromptTokens > 0 &&
+    typeof lastCachedTokens === 'number'
+  return {
+    segments,
+    total: totalTokens,
+    max: maxTokens,
+    ...(hasReuse
+      ? {
+          reusePercent: Math.round((lastCachedTokens / lastPromptTokens) * 100),
+          reusedTokens: lastCachedTokens,
+          promptTokens: lastPromptTokens,
+        }
+      : {}),
+  }
 }
 
 function formatTokens(n: number): string {
@@ -52,7 +82,14 @@ const RADIUS = SIZE / 2 - 1
 export function ContextUsageIndicator() {
   const messages = useChatStore((s) => s.messages)
   const activeId = useRoleStore((s) => s.activeId)
-  const [data, setData] = React.useState<{ segments: Segment[]; total: number; max: number } | null>(null)
+  const [data, setData] = React.useState<{
+    segments: Segment[]
+    total: number
+    max: number
+    reusePercent?: number
+    reusedTokens?: number
+    promptTokens?: number
+  } | null>(null)
 
   React.useEffect(() => {
     let cancelled = false
@@ -143,8 +180,18 @@ export function ContextUsageIndicator() {
               )
             })}
           </div>
-          <div className="border-t pt-1.5 text-xs text-muted-foreground">
-            总计 {formatTokens(total)} / {formatTokens(max)} tokens
+          <div className="border-t pt-1.5 text-xs text-muted-foreground space-y-1">
+            <div>
+              总计 {formatTokens(total)} / {formatTokens(max)} tokens
+            </div>
+            {data.reusePercent !== undefined && data.reusedTokens !== undefined && data.promptTokens !== undefined ? (
+              <div className="flex items-center justify-between text-emerald-500">
+                <span>上轮前缀复用</span>
+                <span>
+                  {data.reusePercent}% ({formatTokens(data.reusedTokens)}/{formatTokens(data.promptTokens)})
+                </span>
+              </div>
+            ) : null}
           </div>
         </div>
       </PopoverContent>

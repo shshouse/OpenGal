@@ -48,8 +48,16 @@ CREATE INDEX IF NOT EXISTS idx_life_log_kind ON life_log(kind, ts DESC);
 
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id TEXT NOT NULL DEFAULT 'direct',
   role TEXT NOT NULL,
+  speaker_id TEXT,
+  speaker_name TEXT,
   content TEXT NOT NULL,
+  attachments_json TEXT,
+  raw_performance TEXT,
+  emotion TEXT,
+  voice_rel_path TEXT,
+  voice_duration_ms INTEGER,
   ts INTEGER NOT NULL,
   archived INTEGER NOT NULL DEFAULT 0,
   kind TEXT NOT NULL DEFAULT 'chat',
@@ -57,6 +65,7 @@ CREATE TABLE IF NOT EXISTS messages (
   translation TEXT,
   translation_lang TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_msg_room_archived_ts ON messages(room_id, archived, ts, id);
 CREATE INDEX IF NOT EXISTS idx_msg_archived_ts ON messages(archived, ts);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client_id ON messages(client_id) WHERE client_id IS NOT NULL;
 
@@ -70,12 +79,16 @@ END;
 
 CREATE TABLE IF NOT EXISTS summaries (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id TEXT NOT NULL DEFAULT 'direct',
+  from_msg_id INTEGER,
+  to_msg_id INTEGER,
   start_ts INTEGER NOT NULL,
   end_ts INTEGER NOT NULL,
   text TEXT NOT NULL,
   message_count INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_summaries_room_created ON summaries(room_id, created_at, id);
 
 CREATE TABLE IF NOT EXISTS memories (
   id TEXT PRIMARY KEY,

@@ -248,6 +248,8 @@ const api = {
     }) => invoke<RoleCardEntry>(IpcChannels.role.createBlank, input),
     delete: (id: string) => invoke<boolean>(IpcChannels.role.delete, id),
     exportFolder: (id: string) => invoke<string | null>(IpcChannels.role.exportFolder, id),
+    exportCardZip: (id: string) => invoke<string | null>(IpcChannels.role.exportCardZip, id),
+    exportBackupZip: (id: string) => invoke<string | null>(IpcChannels.role.exportBackupZip, id),
     getState: (id: string) => invoke<RoleStateSnapshot>(IpcChannels.role.getState, id),
     patchState: (id: string, patch: Partial<RoleStateSnapshot>) =>
       invoke<RoleStateSnapshot>(IpcChannels.role.patchState, id, patch),
@@ -340,9 +342,30 @@ const api = {
         s
       )
   },
+  session: {
+    send: (payload: import('@shared/dialogue/messages').RoleSessionSendInput) =>
+      invoke<{ turnId: string }>(IpcChannels.session.send, payload),
+    abort: (roleId: string) => invoke<boolean>(IpcChannels.session.abort, roleId),
+    onEvent: (
+      listener: (event: import('@shared/dialogue/messages').RoleSessionEvent) => void
+    ) => {
+      const handler = (
+        _: unknown,
+        event: import('@shared/dialogue/messages').RoleSessionEvent
+      ) => listener(event)
+      ipcRenderer.on(IpcChannels.session.event, handler)
+      return () => ipcRenderer.off(IpcChannels.session.event, handler)
+    }
+  },
   mate: {
     open: () => mateControl('open'),
     close: () => mateControl('close'),
+    isOpen: () => invoke<boolean>(IpcChannels.mate.isOpen),
+    onStatus: (listener: (status: { open: boolean }) => void) => {
+      const handler = (_: unknown, status: { open: boolean }) => listener(status)
+      ipcRenderer.on(IpcChannels.mate.status, handler)
+      return () => ipcRenderer.off(IpcChannels.mate.status, handler)
+    },
     dragStart: () => mateControl('dragStart'),
     dragMove: () => mateControl('dragMove'),
     setIgnoreMouse: (ignore: boolean) => ipcRenderer.send(IpcChannels.mate.setIgnoreMouse, ignore),
@@ -365,10 +388,27 @@ const api = {
   },
   tts: {
     cancel: () => invoke(IpcChannels.tts.cancel),
-    speak: (request: { text: string; roleCardId?: string; overrides?: Record<string, unknown> }) =>
+    speak: (request: {
+      text: string
+      emotion?: string
+      roleCardId?: string
+      overrides?: Record<string, unknown>
+    }) =>
       invoke<{ audio: Uint8Array<ArrayBuffer>; mimeType: string; skipped?: boolean }>(
         IpcChannels.tts.speak,
         request
+      ),
+    saveVoice: (payload: {
+      roleId: string
+      dbId?: number
+      clientId?: string
+      audio: Uint8Array
+      ext?: 'ogg' | 'wav'
+      durationMs?: number
+    }) =>
+      invoke<{ voiceUrl: string; voiceRelPath: string; voiceDurationMs?: number }>(
+        IpcChannels.tts.saveVoice,
+        payload
       ),
     ping: () => invoke<{ ok: boolean; message?: string }>(IpcChannels.tts.ping),
     reset: () => invoke(IpcChannels.tts.reset),

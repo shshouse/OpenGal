@@ -30,7 +30,7 @@ export type EmotionTag = (typeof STANDARD_EMOTIONS)[number]
 
 export type WindowMode = 'mate' | 'theater'
 
-export type PerformanceMode = 'live2d' | 'sprite' | 'auto'
+export type PerformanceMode = 'none' | 'sprite' | 'layered-sprite' | 'live2d' | 'spine' | 'auto'
 
 export interface RoleLive2DConfig {
   modelPath: string
@@ -53,14 +53,61 @@ export interface SpriteFrames {
   blinkTalk?: string
   happy?: string
   sad?: string
-  /** sprites/emotions/<name>.png：文件名即表情名，不需要在卡片里声明 */
   emotions?: Record<string, string>
 }
 
+export interface LayeredSpritePatch {
+  patch: string
+  x?: number
+  y?: number
+}
+
+export interface RoleLayeredSpriteConfig {
+  base: string
+  width?: number
+  height?: number
+  scale?: number
+  expressions?: Record<string, string | LayeredSpritePatch>
+  talkPatch?: string | LayeredSpritePatch
+  blinkPatch?: string | LayeredSpritePatch
+}
+
+export interface ResolvedLayeredPatch {
+  url: string
+  x: number
+  y: number
+}
+
+export interface LayeredSpriteFrames {
+  baseUrl: string
+  width?: number
+  height?: number
+  scale?: number
+  expressions: Record<string, ResolvedLayeredPatch>
+  talk?: ResolvedLayeredPatch
+  blink?: ResolvedLayeredPatch
+}
+
+export interface RoleVoiceEmotionSample {
+  referenceAudio?: string
+  referenceText?: string
+  referenceLanguage?: string
+  cloudVoice?: string
+  cloudStyle?: string
+}
+
 export interface RoleVoiceConfig {
-  // 声明模型格式（gpt-sovits / genie），不等于引擎开关；引擎由全局 TTS 设置决定，不匹配时该角色无语音
   engine?: string
+  modelFormat?: string
   configRef?: string
+  characterName?: string
+  onnxModelDir?: string
+  referenceAudio?: string
+  referenceText?: string
+  referenceLanguage?: string
+  outputLanguage?: string
+  cloudVoice?: string
+  emotions?: Record<string, RoleVoiceEmotionSample>
 }
 
 export interface RoleASRConfig {
@@ -68,7 +115,7 @@ export interface RoleASRConfig {
   language?: 'zh' | 'ja' | 'en'
 }
 
-export type OutfitMode = 'sprite' | 'spine'
+export type OutfitMode = 'sprite' | 'layered-sprite' | 'spine' | 'live2d'
 
 export interface RoleSpineConfig {
   skelPath: string
@@ -83,16 +130,18 @@ export interface RoleOutfit {
   name: string
   mode: OutfitMode
   sprite?: RoleSpriteConfig
+  layeredSprite?: RoleLayeredSpriteConfig
   spine?: RoleSpineConfig
+  live2d?: RoleLive2DConfig
 }
 
 export interface RoleOutfitEntry extends RoleOutfit {
   spriteFrames?: SpriteFrames
+  layeredSpriteFrames?: LayeredSpriteFrames
   spineSkelUrl?: string
   spineAtlasUrl?: string
 }
 
-/** 换装结果只在进程间传递，不落盘：选择本身由渲染层持久化 */
 export interface RoleOutfitChange {
   roleId: string
   outfitId: string
@@ -100,9 +149,12 @@ export interface RoleOutfitChange {
 
 export interface RolePerformanceConfig {
   mode: PerformanceMode
-  preferred?: ('live2d' | 'sprite')[]
+  preferred?: ('live2d' | 'sprite' | 'layered-sprite' | 'spine')[]
+  avatarFile?: string
   live2d?: RoleLive2DConfig
   sprite?: RoleSpriteConfig
+  layeredSprite?: RoleLayeredSpriteConfig
+  spine?: RoleSpineConfig
   outfits?: RoleOutfit[]
   defaultOutfit?: string
   avatar?: RoleAvatarRegion
@@ -111,6 +163,26 @@ export interface RolePerformanceConfig {
     xRatio: number
     yRatio: number
   }
+}
+
+export interface RoleResources {
+  expressions?: string[]
+  motions?: string[]
+  motionLabels?: Record<string, string>
+}
+
+export interface RoleStaticCapabilities {
+  expressions: string[]
+  motions: string[]
+  motionLabels: Record<string, string>
+  voiceEmotions: string[]
+}
+
+export interface RoleSeedMemory {
+  kind?: 'fact' | 'episode'
+  entity?: 'user' | 'character' | 'relationship'
+  text: string
+  importance?: number
 }
 
 export interface RolePersona {
@@ -135,6 +207,8 @@ export interface RoleCard {
   describe?: RoleDescribe
   activeOutfitId?: string
   performance: RolePerformanceConfig
+  resources?: RoleResources
+  seedMemories?: RoleSeedMemory[]
   voice?: RoleVoiceConfig
   asr?: RoleASRConfig
   llm?: Partial<LLMConfig>
@@ -147,11 +221,15 @@ export interface RoleCardEntry extends RoleCard {
   builtin?: boolean
   templateId?: string
   summary?: RoleSummaryMeta
+  avatarFileUrl?: string
   spriteFrames?: SpriteFrames
+  layeredSpriteFrames?: LayeredSpriteFrames
+  spineSkelUrl?: string
+  spineAtlasUrl?: string
   outfitEntries?: RoleOutfitEntry[]
+  staticCapabilities?: RoleStaticCapabilities
 }
 
-/** 玩家可改的角色卡字段；id、name、资源路径不开放编辑。 */
 export interface RoleCardEditableFields {
   displayName?: string
   color?: string

@@ -18,20 +18,23 @@ const MOTION_GROUP_LABELS: Record<string, string> = {
   sad: '难过',
   shy: '害羞',
   surprised: '吃惊',
+  wink: '眨眼',
+  nod: '点头',
+  shake: '摇头',
 }
 
-function formatMotionMenu(motionGroups: string[]): string[] {
+function formatMotionMenu(
+  motionGroups: readonly string[],
+  customLabels?: Record<string, string>,
+): string[] {
   return motionGroups
     .filter((g) => g !== 'Idle')
-    .map((g) => `- "${g}"：${MOTION_GROUP_LABELS[g] ?? g}`)
+    .map((g) => `- "${g}"：${customLabels?.[g] ?? MOTION_GROUP_LABELS[g] ?? g}`)
 }
 
 export interface StageSnapshot {
-  /** 当前服装显示名，没有换装系统时为空 */
   outfit?: string | null
-  /** 皮套当前表情（neutral 表示平常） */
   expression?: string | null
-  /** 正在播放或刚播放过的动作组 */
   motion?: string | null
   speaking?: boolean
 }
@@ -44,24 +47,27 @@ function formatStageBlock(stage: StageSnapshot | null | undefined): string {
   if (stage.motion?.trim()) parts.push(`动作 ${stage.motion.trim()}`)
   if (stage.speaking) parts.push('正在说话')
   if (parts.length === 0) return ''
-  return ['【你此刻的皮套】', `- ${parts.join('，')}`].join('\n')
+  return ['【你此刻的外观状态】', `- ${parts.join('，')}`].join('\n')
 }
 
 export interface PromptBuildOptions {
   selfState?: RoleStateSnapshot | null
   styleQuery?: string
   stage?: StageSnapshot | null
-  /** 为 true 时只输出稳定部分，易变状态改用 buildDynamicContextBlock 放到请求尾部 */
+  motionLabels?: Record<string, string>
+  /** 为 true 时只输出字节级恒定前缀，所有随轮次变化的动态块一律移至对话历史末尾 */
   omitDynamic?: boolean
 }
 
-/** 每轮都会变化的内容：自身状态、皮套状态、记忆简报。放在历史之后，保住前缀缓存。 */
+/** 每轮都会变化的内容：自身状态、外观状态、记忆简报与额外语感锚点。放在历史之后，确保前缀恒定。 */
 export function buildDynamicContextBlock(input: {
   selfState?: RoleStateSnapshot | null
   stage?: StageSnapshot | null
   memoryBlock?: string
+  envText?: string
 }): string {
   const parts: string[] = []
+  if (input.envText?.trim()) parts.push(input.envText.trim())
   const stateBlock = formatSelfStateBlock(input.selfState)
   if (stateBlock) parts.push(stateBlock)
   const stageBlock = formatStageBlock(input.stage)
@@ -72,7 +78,7 @@ export function buildDynamicContextBlock(input: {
 
 export function buildSystemPrompt(
   card: RoleCard,
-  motionGroups: string[] = [],
+  motionGroups: readonly string[] = [],
   memoryBlock?: string,
   hasTools = false,
   emotions: readonly string[] = STANDARD_EMOTIONS,
@@ -82,21 +88,21 @@ export function buildSystemPrompt(
   const userIdentity = persona.userIdentity ?? '用户'
   const userTerm = persona.userTerm ?? '朋友'
   const lines: string[] = []
-  lines.push(`你正在扮演角色：${card.displayName ?? card.name}。`)
-  lines.push('你生活在 OpenGal 这个 Harness 里，知道它是你运行、感知和使用工具的环境；OpenGal 不额外决定你的身份、经历或你与用户的关系。')
-  lines.push('关系与称呼只以角色设定和用户明确表达为准；未明确时，与用户保持平等的朋友关系，不自行添加主从、雇佣或侍奉设定。')
+  lines.push(`你是「${card.displayName ?? card.name}」。`)
+  lines.push('你真实地陪伴在对方身边，能够感受时间和周围动静，并在需要时使用可用工具；运行环境本身不额外改变你的身份、经历或你与对方的关系。')
+  lines.push('关系与称呼只以角色设定和对方明确表达为准；未明确时，与对方保持自然平等的朋友关系，不自行添加主从、雇佣或机械助手口吻。')
   if (persona.description?.trim()) lines.push(`角色设定：${persona.description}`)
   if (persona.personality?.trim()) lines.push(`性格：${persona.personality}`)
   if (card.language) {
     const label = speechLanguageLabel(card.language)
     const fixed = label ? `说话语言固定为${label}` : `说话语言固定为 ${card.language}`
     lines.push(
-      `角色的台词必须使用 ${card.language} 语言：${fixed}，不随用户输入语言改变；只输出角色原文，不附翻译。示例只演示标签格式，不能覆盖这条规则。`,
+      `角色的台词必须使用 ${card.language} 语言：${fixed}，不随对方输入语言改变；只输出角色原文，不附翻译。示例只演示标签格式，不能覆盖这条规则。`,
     )
   }
   if (persona.scenario?.trim()) lines.push(`场景：${persona.scenario}`)
   if (persona.rules?.trim()) lines.push(`规则：${persona.rules}`)
-  lines.push(`用户身份：${userIdentity}；你称呼用户为：${userTerm}。`)
+  lines.push(`对方身份：${userIdentity}；你称呼对方为：${userTerm}。`)
 
   if (!opts?.omitDynamic) {
     const selfStateBlock = formatSelfStateBlock(opts?.selfState)
@@ -117,26 +123,28 @@ export function buildSystemPrompt(
     }
   }
 
-  const styleAnchorBlock = formatStyleAnchorBlock(card.examples, card.greeting, opts?.styleQuery ?? '')
+  // omitDynamic 模式下强制使用空 query 选取固定前 3 条原声示例，避免不同提问词篡改首条 System Prompt
+  const styleQuery = opts?.omitDynamic ? '' : (opts?.styleQuery ?? '')
+  const styleAnchorBlock = formatStyleAnchorBlock(card.examples, card.greeting, styleQuery)
   if (styleAnchorBlock) {
     lines.push('')
     lines.push(styleAnchorBlock)
   }
 
   lines.push('')
-  lines.push('说话风格（应用级规则，对所有角色生效，优先于角色设定中的书面化表达）：')
-  lines.push('- 台词必须写成自然的口语，像面对面说话；不要书面语、公文腔和括号注释。')
+  lines.push('说话风格（对所有角色生效，优先于角色设定中的书面化表达）：')
+  lines.push('- 台词必须写成自然的口语，像面对面聊天；不要书面汇报腔、客服腔、列表排版和括号动作旁白。')
   if (!persona.rules?.includes('不堆情绪')) {
-    lines.push('- 允许适度使用语气词与停顿（如「嗯……」「哈啊」「那个……」），台词会被分段合成语音，真实的呼吸感能让语气更活。')
+    lines.push('- 允许适度使用符合性格的语气词与停顿（如「嗯……」「哈啊」「那个……」），让呼吸感自然真实。')
   }
-  lines.push('- 短句优先，一句一个呼吸；情绪和动作都用行内标签表示，不要写进台词。')
+  lines.push('- 短句优先，一句一个呼吸；情绪和动作都用行内标签表示，不要写进台词正文。')
   lines.push('')
-  lines.push('输出格式（必须严格遵守，否则解析会失败）：')
+  lines.push('输出格式（必须严格遵守）：')
   lines.push('- 直接输出台词，不要 JSON、不要 Markdown、不要解释性文字。')
   if (emotions.length > 0) {
-    lines.push(`- 在需要换表情的位置写 <e:表情>；表情只能从以下集合中取一个：${emotions.join(', ')}；不确定就用 neutral。`)
+    lines.push(`- 在情绪或语气转换的位置写 <e:表情>（也会同步切换对应语气的声音）；只能从以下集合中取一个：${emotions.join(', ')}；不确定就用 neutral。`)
   } else {
-    lines.push('- 不要输出 <e:...> 表情标签（当前皮套没有可用表情）。')
+    lines.push('- 不要输出 <e:...> 表情标签（当前角色没有可用表情）。')
   }
   if (motionGroups.length > 0) {
     lines.push('- 在需要触发肢体动作的位置写 <a:动作组>；动作组只能从下面的可用动作里选。动作触发一次后失效。')
@@ -144,23 +152,21 @@ export function buildSystemPrompt(
     lines.push('- 不要输出 <a:...> 动作标签。')
   }
   lines.push('- 标签放在逗号、句号等自然停顿处；每句最多 2-3 个标签；不要输出未知标签。')
-  lines.push('- 第一段尽量短（6-12 字），让语音尽快开始；后面的句子再展开。')
-  lines.push('- 标签本身不要读出来，只作为表演指令。')
+  lines.push('- 第一段尽量短（6-12 字），让回应更快送达；后面的句子再自然展开。')
+  lines.push('- 标签本身不要读出来，只作为表情与语气指令。')
   if (hasTools) {
     lines.push('')
-    lines.push('工具使用规则（重要）：')
-    lines.push('- 你可以调用工具（如联网搜索、查文件、截屏）。需要工具时，必须在本轮回复中直接发起工具调用。')
-    lines.push('- 一旦你输出台词，本轮就结束了，之后你没有任何机会再行动。禁止在台词里说「让我查一下」「稍等」却不发起工具调用。')
-    lines.push('- 当用户提到屏幕内容、报错信息、代码问题、正在看的网页或图画，或发出「帮我看看这个」「你看我这个」等需要视觉画面的请求时，优先发起 screenshot 工具调用直接查看屏幕，严禁在台词中要求用户手动复制粘贴或口述。')
-    lines.push('- 上面的记忆简报只是索引，可能不全。用户问起过去的经历、偏好、约定，或说「你还记得」「上次」「以前」时，必须调用 recall_memory 查证后再回答；不要凭简报或印象编造细节。')
-    lines.push('- 正确做法：先发起工具调用（此时可以不输出台词），拿到工具结果后再生成带结果的台词。')
+    lines.push('工具使用规则：')
+    lines.push('- 需要查证信息、回想往事或观察屏幕时，必须在本轮直接发起工具调用，拿到结果后再开口说话。')
+    lines.push('- 一旦你直接输出台词而未调用工具，本轮即结束；禁止只说「让我看看」「稍等我查下」却不发起调用。')
+    lines.push('- 当对方提到屏幕上的画面、正在看的页面、图画、影音或说「你看这个」「帮我看看」等需要视觉画面的话时，直接发起 screenshot 查看屏幕，不要让对方手动描述或复制。')
+    lines.push('- 记忆简报只是近期索引。当对方问起过去的经历、偏好、约定，或提到「你还记得」「上次」「以前」时，必须调用 recall_memory 查证后再回答，不要凭印象编造细节。')
   }
   if (motionGroups.length > 0) {
     lines.push('')
     lines.push('可用动作（<a:...> 只能从这里选，逐条是「组名：含义」）：')
-    lines.push(...formatMotionMenu(motionGroups))
+    lines.push(...formatMotionMenu(motionGroups, opts?.motionLabels ?? card.resources?.motionLabels))
   }
-  // 语感锚点已经带真实示例时不再重复；只有完全没有示例时才用合成示例演示标签格式
   if (!styleAnchorBlock) {
     lines.push('')
     const emotionOpen = emotions.length > 0 ? '<e:happy>' : ''
@@ -179,4 +185,3 @@ export function buildSystemPrompt(
   }
   return lines.join('\n')
 }
-

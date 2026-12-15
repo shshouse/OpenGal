@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { FolderOutput, Trash2 } from 'lucide-react'
+import { Archive, FolderOutput, Share2, Trash2 } from 'lucide-react'
 import type { RoleCardEntry } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { useRoleStore } from '@/features/role/roleStore'
@@ -29,6 +29,32 @@ export function RoleTransferPanel({
   const [notice, setNotice] = React.useState('')
   const [error, setError] = React.useState('')
   const [confirmDelete, setConfirmDelete] = React.useState(false)
+
+  async function handleExportPureCard(): Promise<void> {
+    setError('')
+    setNotice('')
+    const res = await window.opengal.role.exportCardZip(role.id)
+    if (!res.success) {
+      setError(res.error ?? '导出角色卡失败')
+      return
+    }
+    if (res.data) {
+      setNotice(`已导出纯净角色卡：${res.data}`)
+    }
+  }
+
+  async function handleExportBackupZip(): Promise<void> {
+    setError('')
+    setNotice('')
+    const res = await window.opengal.role.exportBackupZip(role.id)
+    if (!res.success) {
+      setError(res.error ?? '备份角色档案失败')
+      return
+    }
+    if (res.data) {
+      setNotice(`已备份完整角色压缩包：${res.data}`)
+    }
+  }
 
   async function handleExportFolder(): Promise<void> {
     setError('')
@@ -67,9 +93,9 @@ export function RoleTransferPanel({
 
       <section className="flex flex-col gap-3 border-t pt-6">
         <div>
-          <h2 className="text-sm font-semibold">角色目录迁移与管理</h2>
+          <h2 className="text-sm font-semibold">分享与个人备份</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            导出的目录包含完整人设、对话原文、译文、长期记忆、日记与立绘图片；复制到其他电脑的 data/roles 即可直接延续陪伴。若在同一台电脑上手动复制一份目录，OpenGal 会自动分配独立编号，不会发生冲突。
+            公开分享或上传到模组市场请使用「导出纯净角色卡」，会自动剔除你的聊天记录、语音和个人记忆。换电脑迁移陪伴请使用「备份完整档案」（解压放入新环境的 data/roles 即可完整还原），切勿将个人备份公开分享。
           </p>
         </div>
 
@@ -84,15 +110,25 @@ export function RoleTransferPanel({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
+        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
           <div className="text-xs text-muted-foreground">
-            当前所在位置：data/roles/{role.folderName}
+            角色目录：data/roles/{role.folderName}
           </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleExportFolder()}>
-              <FolderOutput className="size-3.5" />
-              导出角色目录
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="default" size="sm" onClick={() => void handleExportPureCard()}>
+                <Share2 className="size-3.5" />
+                导出纯净角色卡 (.zip)
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleExportBackupZip()}>
+                <Archive className="size-3.5" />
+                备份完整档案 (.zip)
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleExportFolder()}>
+                <FolderOutput className="size-3.5" />
+                导出完整文件夹
+              </Button>
+            </div>
             {confirmDelete ? (
               <div className="flex items-center gap-1.5">
                 <Button

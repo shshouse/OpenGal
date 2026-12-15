@@ -160,6 +160,24 @@ export class GptSovitsAdapter implements TTSAdapter {
       }
       if (!cardVoice.referenceText) merged.referenceText = ''
     }
+    if (req.emotion) {
+      const needle = req.emotion.trim().toLowerCase()
+      const emotionsMap =
+        card?.voice?.emotions ??
+        (cardVoice?.emotions && typeof cardVoice.emotions === 'object' && !Array.isArray(cardVoice.emotions)
+          ? (cardVoice.emotions as Record<string, { referenceAudio?: string; referenceText?: string; referenceLanguage?: string }>)
+          : undefined)
+      if (needle && emotionsMap) {
+        for (const [emoKey, sample] of Object.entries(emotionsMap)) {
+          if (emoKey.trim().toLowerCase() === needle && sample && typeof sample === 'object') {
+            if (sample.referenceAudio) merged.referenceAudio = sample.referenceAudio
+            if (sample.referenceText !== undefined) merged.referenceText = sample.referenceText
+            if (sample.referenceLanguage) merged.referenceLanguage = sample.referenceLanguage
+            break
+          }
+        }
+      }
+    }
     if (req.overrides) {
       if (req.overrides.baseURL) merged.baseURL = req.overrides.baseURL
       if (req.overrides.gptModelRelPath) merged.gptModel = req.overrides.gptModelRelPath
