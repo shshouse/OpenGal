@@ -6,6 +6,7 @@ import { getBackupRoot, getDataRoot } from '../services/infra/paths'
 import { clearLifeLogs, getRoleState, listLifeLogs, patchRoleState } from '../services/memory/db'
 import { scanMods } from '../services/extension/modScanner'
 import { getOwnedRoleCard, listRoleTemplates } from '../services/role/cardLoader'
+import { importOwnedRoleAssetFromFile, listOwnedRoleAssets } from '../services/role/cardWriter'
 import {
   deleteOwnedRole,
   exportOwnedRoleBackupZip,
@@ -162,6 +163,29 @@ export function registerRuntimeAndWorkshopIpc(): void {
     shell.showItemInFolder(exported)
     return exported
   })
+
+  handleValidated(
+    IpcChannels.role.listAssets,
+    [roleIdSchema, z.enum(['image', 'audio'])],
+    (roleId, kind) => listOwnedRoleAssets(roleId, kind),
+  )
+
+  handleValidated(
+    IpcChannels.role.importAsset,
+    [roleIdSchema, z.enum(['image', 'audio']), z.string().max(128).optional()],
+    async (roleId, kind, subDir) => {
+      const picked = await dialog.showOpenDialog({
+        title: kind === 'image' ? '选择导入角色目录的立绘或差分贴片图片' : '选择导入角色目录的情绪参考音频',
+        properties: ['openFile'],
+        filters:
+          kind === 'image'
+            ? [{ name: '图片素材', extensions: ['png', 'webp', 'jpg', 'jpeg'] }]
+            : [{ name: '参考音频样本', extensions: ['wav', 'mp3', 'ogg', 'opus', 'flac'] }],
+      })
+      if (picked.canceled || !picked.filePaths[0]) return null
+      return importOwnedRoleAssetFromFile(roleId, picked.filePaths[0], kind, subDir)
+    },
+  )
 
   handleValidated(IpcChannels.role.getState, [roleIdSchema], (roleId) => getRoleState(roleId))
   handleValidated(IpcChannels.role.patchState, [roleIdSchema, patchStateSchema], (roleId, patch) =>

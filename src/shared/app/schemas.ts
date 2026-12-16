@@ -25,6 +25,57 @@ export const roleAvatarSchema = z.object({
   radius: z.number().finite().gt(0).max(0.5),
 }).strict()
 
+const layeredSpritePatchSchema = z.union([
+  z.string().min(1).max(512),
+  z
+    .object({
+      patch: z.string().min(1).max(512),
+      x: z.number().finite().optional(),
+      y: z.number().finite().optional(),
+      width: z.number().finite().positive().optional(),
+      height: z.number().finite().positive().optional(),
+    })
+    .strict(),
+])
+
+const roleLayeredSpriteSchema = z
+  .object({
+    base: z.string().min(1).max(512),
+    width: z.number().finite().positive().optional(),
+    height: z.number().finite().positive().optional(),
+    scale: z.number().finite().positive().optional(),
+    expressions: z.record(z.string(), layeredSpritePatchSchema).optional(),
+    talkPatch: layeredSpritePatchSchema.optional(),
+    blinkPatch: layeredSpritePatchSchema.optional(),
+  })
+  .strict()
+
+const roleVoiceEmotionSampleSchema = z
+  .object({
+    referenceAudio: z.string().max(512).optional(),
+    referenceText: z.string().max(1_000).optional(),
+    referenceLanguage: z.string().max(32).optional(),
+    cloudVoice: z.string().max(128).optional(),
+    cloudStyle: z.string().max(256).optional(),
+  })
+  .strict()
+
+const roleVoiceEditableSchema = z
+  .object({
+    engine: z.string().max(64).optional(),
+    modelFormat: z.string().max(64).optional(),
+    configRef: z.string().max(512).optional(),
+    characterName: z.string().max(128).optional(),
+    onnxModelDir: z.string().max(512).optional(),
+    referenceAudio: z.string().max(512).optional(),
+    referenceText: z.string().max(1_000).optional(),
+    referenceLanguage: z.string().max(32).optional(),
+    outputLanguage: z.string().max(32).optional(),
+    cloudVoice: z.string().max(128).optional(),
+    emotions: z.record(z.string(), roleVoiceEmotionSampleSchema).optional(),
+  })
+  .strict()
+
 export const roleCardEditableSchema = z
   .object({
     displayName: z.string().max(64).optional(),
@@ -36,6 +87,9 @@ export const roleCardEditableSchema = z
     activeOutfitId: z.string().max(64).optional(),
     avatar: roleAvatarSchema.nullable().optional(),
     transform: z.object({ scale: z.number().finite().min(0.2).max(5), xRatio: z.number().finite().min(0).max(1), yRatio: z.number().finite().min(0).max(1) }).strict().optional(),
+    performanceMode: z.enum(['none', 'sprite', 'layered-sprite', 'live2d', 'spine', 'auto']).optional(),
+    layeredSprite: roleLayeredSpriteSchema.nullable().optional(),
+    voice: roleVoiceEditableSchema.nullable().optional(),
     persona: z
       .object({
         description: z.string().min(1).max(20_000),

@@ -27,6 +27,30 @@ export function LayeredSpriteStage({
     w: frames.width ?? 1080,
     h: frames.height ?? 1920,
   })
+  const [patchSizes, setPatchSizes] = React.useState<Record<string, { w: number; h: number }>>({})
+
+  React.useEffect(() => {
+    const urls = new Set<string>()
+    for (const item of Object.values(frames.expressions)) urls.add(item.url)
+    if (frames.blink) urls.add(frames.blink.url)
+    if (frames.talk) urls.add(frames.talk.url)
+    let cancelled = false
+    for (const url of urls) {
+      const img = new Image()
+      img.onload = () => {
+        if (cancelled || img.naturalWidth <= 0 || img.naturalHeight <= 0) return
+        setPatchSizes((prev) =>
+          prev[url]?.w === img.naturalWidth && prev[url]?.h === img.naturalHeight
+            ? prev
+            : { ...prev, [url]: { w: img.naturalWidth, h: img.naturalHeight } },
+        )
+      }
+      img.src = url
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [frames])
 
   React.useEffect(() => {
     setSpeaking(false)
@@ -108,7 +132,16 @@ export function LayeredSpriteStage({
 
   const renderOverlay = (patch: ResolvedLayeredPatch | undefined, key: string): React.JSX.Element | null => {
     if (!patch) return null
-    if (patch.x === 0 && patch.y === 0) {
+    const measured = patchSizes[patch.url]
+    const explicitW = patch.width ?? measured?.w
+    const explicitH = patch.height ?? measured?.h
+    const isFullOverlay =
+      patch.x === 0 &&
+      patch.y === 0 &&
+      !patch.width &&
+      !patch.height &&
+      (!measured || (measured.w === logicalW && measured.h === logicalH))
+    if (isFullOverlay) {
       return (
         <image
           key={key}
@@ -121,7 +154,16 @@ export function LayeredSpriteStage({
         />
       )
     }
-    return <image key={key} href={patch.url} x={patch.x} y={patch.y} />
+    return (
+      <image
+        key={key}
+        href={patch.url}
+        x={patch.x}
+        y={patch.y}
+        width={explicitW ?? logicalW}
+        height={explicitH ?? logicalH}
+      />
+    )
   }
 
   return (

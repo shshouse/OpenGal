@@ -275,7 +275,21 @@ function validatePatchSpec(
     if (!patch) return undefined
     const x = typeof value.x === 'number' && Number.isFinite(value.x) ? value.x : undefined
     const y = typeof value.y === 'number' && Number.isFinite(value.y) ? value.y : undefined
-    return { patch, ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}) }
+    const width =
+      typeof value.width === 'number' && Number.isFinite(value.width) && value.width > 0
+        ? value.width
+        : undefined
+    const height =
+      typeof value.height === 'number' && Number.isFinite(value.height) && value.height > 0
+        ? value.height
+        : undefined
+    return {
+      patch,
+      ...(x !== undefined ? { x } : {}),
+      ...(y !== undefined ? { y } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+    }
   }
   issues.push({ path, code: 'type', message: '应为相对路径字符串或 { patch, x?, y? } 对象', severity: 'error' })
   return undefined

@@ -299,8 +299,15 @@ function verifyAndMigrateHandle(port: NodeSqlitePort, folderName: string): void 
     }
   }
 
-  if (existingVersion > 0 && existingVersion < ROLE_DB_SCHEMA_VERSION) {
-    backupBeforeSchemaUpgrade(port, folderName, existingVersion)
+  const existingMsgCols = new Set(
+    port.query<{ name: string }>('PRAGMA table_info(messages)').map((col) => col.name),
+  )
+  const needsColumnUpgrade =
+    (existingVersion > 0 && existingVersion < ROLE_DB_SCHEMA_VERSION) ||
+    (existingMsgCols.size > 0 && !existingMsgCols.has('room_id'))
+
+  if (needsColumnUpgrade) {
+    backupBeforeSchemaUpgrade(port, folderName, existingVersion || 1)
     ensureSchemaColumns(port)
   }
 

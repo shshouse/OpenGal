@@ -60,6 +60,8 @@ export interface LayeredSpritePatch {
   patch: string
   x?: number
   y?: number
+  width?: number
+  height?: number
 }
 
 export interface RoleLayeredSpriteConfig {
@@ -76,6 +78,8 @@ export interface ResolvedLayeredPatch {
   url: string
   x: number
   y: number
+  width?: number
+  height?: number
 }
 
 export interface LayeredSpriteFrames {
@@ -230,6 +234,11 @@ export interface RoleCardEntry extends RoleCard {
   staticCapabilities?: RoleStaticCapabilities
 }
 
+export interface RoleOwnedAssetEntry {
+  relPath: string
+  url: string
+}
+
 export interface RoleCardEditableFields {
   displayName?: string
   color?: string
@@ -240,6 +249,9 @@ export interface RoleCardEditableFields {
   activeOutfitId?: string
   avatar?: RoleAvatarRegion | null
   transform?: { scale: number; xRatio: number; yRatio: number }
+  performanceMode?: PerformanceMode
+  layeredSprite?: RoleLayeredSpriteConfig | null
+  voice?: RoleVoiceConfig | null
   persona: RolePersona
 }
 

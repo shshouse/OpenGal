@@ -75,6 +75,12 @@ function resolvePatch(
     url,
     x: typeof spec === 'object' && typeof spec.x === 'number' ? spec.x : 0,
     y: typeof spec === 'object' && typeof spec.y === 'number' ? spec.y : 0,
+    ...(typeof spec === 'object' && typeof spec.width === 'number' && spec.width > 0
+      ? { width: spec.width }
+      : {}),
+    ...(typeof spec === 'object' && typeof spec.height === 'number' && spec.height > 0
+      ? { height: spec.height }
+      : {}),
   }
 }
 

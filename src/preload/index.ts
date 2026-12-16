@@ -25,7 +25,7 @@ import type { LogEntry } from '@shared/app/log'
 import type { DiscoveredModSummary } from '@shared/extension/manifest'
 import type { LifeLogEntry, RoleMode, RoleStateSnapshot } from '@shared/role/types'
 import type { WorkshopDraft } from '@shared/extension/workshop'
-import type { RoleOutfitChange } from '@shared/role'
+import type { RoleOutfitChange, RoleOwnedAssetEntry } from '@shared/role'
 import type { MateControl, MateStatePayload } from '@shared/ui/mate'
 import type { UIState, UIStatePatch } from '@shared/ui/uiState'
 import type { StorageUsage } from '@shared/app/storage'
@@ -250,6 +250,10 @@ const api = {
     exportFolder: (id: string) => invoke<string | null>(IpcChannels.role.exportFolder, id),
     exportCardZip: (id: string) => invoke<string | null>(IpcChannels.role.exportCardZip, id),
     exportBackupZip: (id: string) => invoke<string | null>(IpcChannels.role.exportBackupZip, id),
+    listAssets: (id: string, kind: 'image' | 'audio') =>
+      invoke<RoleOwnedAssetEntry[]>(IpcChannels.role.listAssets, id, kind),
+    importAsset: (id: string, kind: 'image' | 'audio', subDir?: string) =>
+      invoke<RoleOwnedAssetEntry | null>(IpcChannels.role.importAsset, id, kind, subDir),
     getState: (id: string) => invoke<RoleStateSnapshot>(IpcChannels.role.getState, id),
     patchState: (id: string, patch: Partial<RoleStateSnapshot>) =>
       invoke<RoleStateSnapshot>(IpcChannels.role.patchState, id, patch),

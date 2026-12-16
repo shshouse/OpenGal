@@ -1,9 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { validateRoleCard } from '@shared/role/cardSchema'
-import type { RoleCard, RoleCardEditableFields, RoleCardSaveResult } from '@shared/types'
-import { getDataRoot } from '../infra/paths'
-import { getRolesRoot } from './store'
+import type {
+  RoleCard,
+  RoleCardEditableFields,
+  RoleCardSaveResult,
+  RoleOwnedAssetEntry,
+} from '@shared/types'
+import { getDataRoot, toRoleUrl } from '../infra/paths'
+import { getRolesRoot, sanitizeFolderName } from './store'
 
 const MANIFEST_FILE = 'opengal.json'
 
@@ -80,7 +85,12 @@ function mergeCard(raw: Record<string, unknown>, fields: RoleCardEditableFields)
     else delete next.activeOutfitId
   }
 
-  if (fields.avatar !== undefined || fields.transform !== undefined) {
+  if (
+    fields.avatar !== undefined ||
+    fields.transform !== undefined ||
+    fields.performanceMode !== undefined ||
+    fields.layeredSprite !== undefined
+  ) {
     const performance = raw.performance && typeof raw.performance === 'object' && !Array.isArray(raw.performance)
       ? raw.performance as Record<string, unknown>
       : {}
@@ -88,7 +98,47 @@ function mergeCard(raw: Record<string, unknown>, fields: RoleCardEditableFields)
     if (fields.avatar) nextPerformance.avatar = fields.avatar
     else if (fields.avatar === null) delete nextPerformance.avatar
     if (fields.transform) nextPerformance.transform = fields.transform
+    if (fields.performanceMode !== undefined) nextPerformance.mode = fields.performanceMode
+    if (fields.layeredSprite) nextPerformance.layeredSprite = fields.layeredSprite
+    else if (fields.layeredSprite === null) delete nextPerformance.layeredSprite
     next.performance = nextPerformance
+  }
+
+  if (fields.voice !== undefined) {
+    if (fields.voice === null) {
+      delete next.voice
+    } else {
+      const prevVoice =
+        raw.voice && typeof raw.voice === 'object' && !Array.isArray(raw.voice)
+          ? (raw.voice as Record<string, unknown>)
+          : {}
+      const mergedVoice: Record<string, unknown> = { ...prevVoice, ...fields.voice }
+      if (fields.voice.configRef !== undefined) {
+        if (fields.voice.configRef) mergedVoice.config = fields.voice.configRef
+        else delete mergedVoice.config
+        delete mergedVoice.configRef
+      }
+      if (fields.voice.emotions !== undefined) {
+        const cleanedEmotions: Record<string, unknown> = {}
+        for (const [emo, sample] of Object.entries(fields.voice.emotions)) {
+          const key = emo.trim()
+          if (!key || !sample) continue
+          const hasAny =
+            Boolean(sample.referenceAudio?.trim()) ||
+            Boolean(sample.referenceText?.trim()) ||
+            Boolean(sample.cloudStyle?.trim()) ||
+            Boolean(sample.cloudVoice?.trim())
+          if (hasAny) cleanedEmotions[key] = sample
+        }
+        if (Object.keys(cleanedEmotions).length > 0) mergedVoice.emotions = cleanedEmotions
+        else delete mergedVoice.emotions
+      }
+      for (const k of Object.keys(mergedVoice)) {
+        if (mergedVoice[k] === '' || mergedVoice[k] === undefined) delete mergedVoice[k]
+      }
+      if (Object.keys(mergedVoice).length > 0) next.voice = mergedVoice
+      else delete next.voice
+    }
   }
 
   const persona = raw.persona && typeof raw.persona === 'object' && !Array.isArray(raw.persona)
@@ -136,4 +186,91 @@ export function saveRoleCard(
       .filter((issue) => issue.severity === 'warning')
       .map((issue) => `${issue.path || '<root>'}：${issue.message}`),
   }
+}
+
+const IMAGE_ASSET_EXT_RE = /\.(?:png|webp|jpg|jpeg)$/i
+const AUDIO_ASSET_EXT_RE = /\.(?:wav|mp3|ogg|opus|flac)$/i
+const SKIP_SCAN_DIRS = new Set(['attachments', 'voices', 'logs'])
+
+export function listOwnedRoleAssets(
+  roleId: string,
+  kind: 'image' | 'audio',
+  dataRoot = getDataRoot(),
+): RoleOwnedAssetEntry[] {
+  const found = findOwnedCard(roleId, dataRoot)
+  const roleDir = path.dirname(found.file)
+  const extRe = kind === 'image' ? IMAGE_ASSET_EXT_RE : AUDIO_ASSET_EXT_RE
+  const out: RoleOwnedAssetEntry[] = []
+
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const full = path.join(dir, entry.name)
+      const rel = path.relative(roleDir, full).replace(/\\/g, '/')
+      const top = rel.split('/')[0] ?? ''
+      if (entry.isDirectory()) {
+        if (SKIP_SCAN_DIRS.has(top)) continue
+        walk(full)
+      } else if (entry.isFile() && extRe.test(entry.name)) {
+        out.push({ relPath: rel, url: toRoleUrl(full) })
+      }
+    }
+  }
+
+  walk(roleDir)
+  return out.sort((a, b) => a.relPath.localeCompare(b.relPath))
+}
+
+export function importOwnedRoleAssetFromFile(
+  roleId: string,
+  sourceAbsPath: string,
+  kind: 'image' | 'audio',
+  subDir?: string,
+  dataRoot = getDataRoot(),
+): RoleOwnedAssetEntry {
+  const found = findOwnedCard(roleId, dataRoot)
+  const roleDir = path.dirname(found.file)
+  if (!fs.existsSync(sourceAbsPath) || !fs.statSync(sourceAbsPath).isFile()) {
+    throw new Error('所选素材文件不存在')
+  }
+  const ext = path.extname(sourceAbsPath).toLowerCase()
+  const extRe = kind === 'image' ? IMAGE_ASSET_EXT_RE : AUDIO_ASSET_EXT_RE
+  if (!extRe.test(ext)) {
+    throw new Error(
+      kind === 'image'
+        ? '仅支持导入 png / webp / jpg 图片文件'
+        : '仅支持导入 wav / mp3 / ogg / flac 音频样本',
+    )
+  }
+
+  const cleanSubDir = (subDir?.trim() || (kind === 'image' ? 'sprites/patches' : 'voice/emotions'))
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter((seg) => seg && seg !== '.' && seg !== '..')
+    .map((seg) => sanitizeFolderName(seg))
+    .filter(Boolean)
+    .join('/')
+  const targetDir = path.resolve(roleDir, cleanSubDir || (kind === 'image' ? 'sprites' : 'voice'))
+  const relDirCheck = path.relative(roleDir, targetDir)
+  if (relDirCheck.startsWith('..') || path.isAbsolute(relDirCheck)) {
+    throw new Error('目标子目录不能越出角色目录')
+  }
+  fs.mkdirSync(targetDir, { recursive: true })
+
+  const rawStem = path.basename(sourceAbsPath, ext)
+  const safeStem = sanitizeFolderName(rawStem) || (kind === 'image' ? 'patch' : 'sample')
+  let fileName = `${safeStem}${ext}`
+  let destAbs = path.join(targetDir, fileName)
+  let seq = 2
+  while (fs.existsSync(destAbs) && path.resolve(destAbs) !== path.resolve(sourceAbsPath)) {
+    fileName = `${safeStem}-${seq}${ext}`
+    destAbs = path.join(targetDir, fileName)
+    seq++
+  }
+
+  if (path.resolve(destAbs) !== path.resolve(sourceAbsPath)) {
+    fs.copyFileSync(sourceAbsPath, destAbs)
+  }
+  const relPath = path.relative(roleDir, destAbs).replace(/\\/g, '/')
+  return { relPath, url: toRoleUrl(destAbs) }
 }

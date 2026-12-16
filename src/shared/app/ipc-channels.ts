@@ -102,6 +102,8 @@ export const IpcChannels = {
     exportFolder: 'role:exportFolder',
     exportCardZip: 'role:exportCardZip',
     exportBackupZip: 'role:exportBackupZip',
+    listAssets: 'role:listAssets',
+    importAsset: 'role:importAsset',
     getState: 'role:getState',
     patchState: 'role:patchState',
     lifeLogs: 'role:lifeLogs',
