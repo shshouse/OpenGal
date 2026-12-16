@@ -2,8 +2,6 @@ import {
   formatExtractionTranscript,
   MEMORY_EXTRACTION_SYSTEM_PROMPT,
   parseExtractedMemoryCandidates,
-  parseExtractedStateShift,
-  relationshipStageFromBond,
   type ExtractionTranscriptEntry,
 } from '@shared/memory/extractionPrompt'
 import { getErrorMessage } from '@shared/app/errors'
@@ -11,8 +9,6 @@ import { readConfig } from '../config/store'
 import { logBus } from '../infra/logBus'
 import { callLLM } from '../llm/client'
 import { advanceCursor, applyCandidates, loadFacts, pendingFromArchive } from '../memory'
-import { getRoleMeta, patchRoleState, setRoleMeta } from '../memory/db'
-import { refreshRuntimePoolSnapshot, schedulePendingCare } from './roleRuntimePool'
 
 interface RoleBuffer {
   entries: ExtractionTranscriptEntry[]
@@ -95,31 +91,6 @@ export async function flushRoleMemoryExtraction(roleId: string): Promise<void> {
         `主进程提取记忆 (${roleId}): 新增事实=${applied.insertedFacts} 刷新事实=${applied.refreshedFacts} 新增故事=${applied.insertedStories}`,
       )
     }
-
-    const shift = parseExtractedStateShift(res.content)
-    const prevBond = Number(getRoleMeta(roleId, 'bond_score') ?? '0') || 0
-    const delta =
-      shift?.bondDelta !== undefined
-        ? shift.bondDelta
-        : candidates.facts.length > 0 || candidates.stories.length > 0
-          ? 1
-          : 0
-    const nextBond = Math.max(0, prevBond + delta)
-    if (nextBond !== prevBond) {
-      setRoleMeta(roleId, 'bond_score', String(nextBond))
-    }
-    const nextStage = relationshipStageFromBond(nextBond)
-    if (shift?.mood || nextBond !== prevBond) {
-      patchRoleState(roleId, {
-        ...(shift?.mood ? { mood: shift.mood } : {}),
-        relationshipStage: nextStage,
-      })
-      refreshRuntimePoolSnapshot()
-    }
-    if (shift?.followUp) {
-      schedulePendingCare(roleId, shift.followUp.afterMinutes, shift.followUp.topic)
-    }
-
     await advanceCursor(roleId, toTs)
   } catch (err) {
     // 提取失败时把本批放回头部等待下次重试，避免开关窗口或短暂断网丢失对话记忆

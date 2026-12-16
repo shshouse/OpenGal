@@ -1,4 +1,5 @@
 import {
+  isCoreProfileMemory,
   isExpired,
   normalizeText,
   resolveCurrent,
@@ -186,8 +187,8 @@ function bucketMemories(
 
   for (const memory of states.flatMap((state) => state.current)) {
     const rel = relevance(memory)
-    // 约定永远直接陈述：未兑现的承诺不该被压成主题
-    const strong = Boolean(memory.dueAt) || rel >= strongRelevance
+    // 核心用户画像、相处默契与未兑现约定常驻上下文，不因当前单句相关性低而在 hybrid 下被筛掉
+    const strong = isCoreProfileMemory(memory) || Boolean(memory.dueAt) || rel >= strongRelevance
     if (briefMode === 'hybrid' && !strong) {
       const topic = topicOf(memory)
       if (topic && !topics.includes(topic) && topics.length < 8) topics.push(topic)

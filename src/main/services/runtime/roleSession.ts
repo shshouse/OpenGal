@@ -531,12 +531,12 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
       const cleanFinalText = displayTextThisTurn.trim()
       if (cleanFinalText) {
         const assistantTs = Date.now()
-        const rawPerf = normalizeAssistantPerformance(accumulatedRaw, cleanFinalText, primaryEmotion)
+        const rawPerf = accumulatedRaw.trim() || undefined
         const savedIds = saveChatMessages(roleId, [
           {
             role: 'assistant',
             content: cleanFinalText,
-            rawPerformance: rawPerf,
+            ...(rawPerf ? { rawPerformance: rawPerf } : {}),
             ...(primaryEmotion ? { emotion: primaryEmotion } : {}),
             ts: assistantTs,
             clientId: assistantClientId,
@@ -549,7 +549,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
           : {
               role: 'assistant',
               content: cleanFinalText,
-              rawPerformance: rawPerf,
+              ...(rawPerf ? { rawPerformance: rawPerf } : {}),
               ...(primaryEmotion ? { emotion: primaryEmotion } : {}),
               dbId: savedIds[0],
               ts: assistantTs,
@@ -597,20 +597,6 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
   return { turnId }
 }
 
-/** 保证写入历史前缀的每条角色回复都带有合法情绪标签锚点，防止长周期前缀漂移丢标签 */
-export function normalizeAssistantPerformance(
-  raw: string,
-  cleanText: string,
-  primaryEmotion?: string,
-): string {
-  const trimmedRaw = raw.trim()
-  if (/<e:[a-z0-9_-]+>/i.test(trimmedRaw)) {
-    return trimmedRaw
-  }
-  const emo = (primaryEmotion?.trim() || 'neutral').toLowerCase()
-  return `<e:${emo}>${trimmedRaw || cleanText}`
-}
-
 export async function commitDirectRoleTurn(input: {
   roleId: string
   userText?: string
@@ -649,12 +635,12 @@ export async function commitDirectRoleTurn(input: {
     memoryEntries.push({ role: 'user', text: cleanUser, at: now - 1 })
   }
 
-  const rawPerf = normalizeAssistantPerformance(input.assistantRaw, cleanAssistant, primaryEmotion)
+  const rawPerf = input.assistantRaw.trim() || undefined
   const asstIds = saveChatMessages(roleId, [
     {
       role: 'assistant',
       content: cleanAssistant,
-      rawPerformance: rawPerf,
+      ...(rawPerf ? { rawPerformance: rawPerf } : {}),
       ...(primaryEmotion ? { emotion: primaryEmotion } : {}),
       ts: now,
       clientId: assistantClientId,
@@ -663,7 +649,7 @@ export async function commitDirectRoleTurn(input: {
   const assistantMsg: ChatMessage = {
     role: 'assistant',
     content: cleanAssistant,
-    rawPerformance: rawPerf,
+    ...(rawPerf ? { rawPerformance: rawPerf } : {}),
     ...(primaryEmotion ? { emotion: primaryEmotion } : {}),
     dbId: asstIds[0],
     ts: now,

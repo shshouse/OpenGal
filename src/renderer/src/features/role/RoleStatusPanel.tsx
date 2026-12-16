@@ -153,9 +153,9 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
               currentMode === 'agent' ? 'border-brand bg-brand/10' : 'bg-card hover:bg-accent/50',
             )}
           >
-            <span className="text-sm font-medium">安静陪伴</span>
+            <span className="text-sm font-medium">Agent</span>
             <span className="text-xs leading-relaxed text-muted-foreground">
-              围绕你的发起回应；支持喊角色名字唤醒对话，平时安静守候在旁。
+              普通桌宠模式：平时安静陪在桌面且零后台消耗，打字或喊她名字开启连续对话时才回应。
             </span>
           </button>
 
@@ -167,9 +167,9 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
               currentMode === 'life' ? 'border-brand bg-brand/10' : 'bg-card hover:bg-accent/50',
             )}
           >
-            <span className="text-sm font-medium">自主生活</span>
+            <span className="text-sm font-medium">Life</span>
             <span className="text-xs leading-relaxed text-muted-foreground">
-              自己探索兴趣话题、观察桌面、写日记、换装，或在有感而发时主动开口。
+              数字生命模式：像住在电脑里一样持续运行，自己冲浪、观察屏幕、写日记、换装，听见周围动静时自主决定是否接话。
             </span>
           </button>
         </div>

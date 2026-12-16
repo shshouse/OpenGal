@@ -23,7 +23,7 @@ const defaultConfig: AppConfig = {
     batchTurns: 8,
     idleMinutes: 5,
     fallbackHours: 12,
-    briefMode: 'full'
+    briefMode: 'hybrid'
   },
   tts: {
     enabled: false,

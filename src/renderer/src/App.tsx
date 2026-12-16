@@ -422,7 +422,7 @@ export default function App(): React.JSX.Element {
                             : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
-                        安静陪伴
+                        Agent
                       </button>
                       <button
                         type="button"
@@ -434,7 +434,7 @@ export default function App(): React.JSX.Element {
                             : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
-                        自主生活
+                        Life
                       </button>
                     </div>
 

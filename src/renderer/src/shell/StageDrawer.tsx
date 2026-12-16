@@ -98,9 +98,9 @@ export function StageDrawer({
                   : liveActivity ||
                     (activeMode === 'life'
                       ? lifePaused
-                        ? '自主循环已暂停'
-                        : '自主生活中'
-                      : '安静陪伴中')}
+                        ? 'Life 已暂停'
+                        : 'Life 自主生活中'
+                      : 'Agent 待命陪伴中')}
               </p>
             </div>
 
@@ -116,7 +116,7 @@ export function StageDrawer({
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  安静陪伴
+                  Agent
                 </button>
                 <button
                   type="button"
@@ -128,7 +128,7 @@ export function StageDrawer({
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  自主生活
+                  Life
                 </button>
               </div>
 

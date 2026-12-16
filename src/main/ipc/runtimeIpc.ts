@@ -234,9 +234,9 @@ export function registerRuntimeAndWorkshopIpc(): void {
   )
   handleValidated(
     IpcChannels.runtime.userActivity,
-    [roleIdSchema, z.union([z.number().positive(), z.literal('touch')]).optional()],
-    (roleId, kind) => {
-      notifyUserActivityOnRole(roleId, kind)
+    [roleIdSchema],
+    (roleId) => {
+      notifyUserActivityOnRole(roleId)
       return true
     },
   )

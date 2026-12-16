@@ -187,15 +187,42 @@ const SINGLE_PREDICATES = new Set([
   '居住城市', '城市', '所在地', '现居地', '家乡',
   '生日', '出生日期', '年龄', '星座', '血型', '性别',
   '名字', '姓名', '全名', '昵称', '称呼',
-  '职业', '工作', '公司', '学校', '专业', '年级',
+  '身份', '职业', '工作', '公司', '学校', '专业', '年级', '作息',
   '身高', '体重', '手机号', '手机', '邮箱', '住址',
   '近期身体状况', '身体状况', '健康状况',
   '近期日程', '近期安排', '近期计划', '当前心情',
 ])
 
+const CORE_PROFILE_ATTRIBUTES = new Set([
+  '名字', '姓名', '全名', '昵称', '称呼',
+  '性别', '生日', '出生日期', '年龄', '星座',
+  '身份', '职业', '公司', '学校', '专业', '年级',
+  '居住城市', '城市', '所在地', '现居地', '家乡',
+  '作息', '性格', '核心喜好', '喜好', '爱好',
+  '讨厌', '雷区', '禁忌', '过敏',
+  '相处方式', '相处默契', '关系', '共同目标',
+  '近期身体状况', '身体状况', '健康状况',
+  '近期日程', '近期安排', '近期计划',
+])
+
 export function cardinalityOf(predicate?: string | null): Cardinality {
   const key = normalizeText(predicate ?? '')
   return SINGLE_PREDICATES.has(key) ? 'single' : 'multi'
+}
+
+export function isCoreProfileMemory(memory: {
+  kind?: string | null
+  entity?: string | null
+  attribute?: string | null
+  pinned?: boolean | null
+  frozen?: boolean | null
+  frozen_at?: string | null
+}): boolean {
+  if (memory.kind && memory.kind !== 'fact') return false
+  if (memory.pinned || memory.frozen || memory.frozen_at) return true
+  if (memory.entity === 'relationship') return true
+  const attr = normalizeText(memory.attribute ?? '')
+  return attr.length > 0 && CORE_PROFILE_ATTRIBUTES.has(attr)
 }
 
 export interface SlotFact {

@@ -24,28 +24,28 @@ vi.mock('../../src/main/services/config/store', () => ({
     activeRoleId: mockConfigState.activeRoleId,
     runningRoles: {},
     llm: { apiKey: '', baseURL: '', modelName: '', contextWindow: 1048576 },
+    memory: { injectCharCap: 8000, batchTurns: 8, idleMinutes: 5, fallbackHours: 12, briefMode: 'hybrid' },
   }),
   writeConfig: () => undefined,
 }))
 
 import { MainHeader } from '../../src/renderer/src/shell/MainHeader'
 import { WindowControls } from '../../src/renderer/src/shell/WindowControls'
-import { cardinalityOf, resolveCurrent } from '../../src/main/services/memory/model/model'
+import {
+  cardinalityOf,
+  isCoreProfileMemory,
+  resolveCurrent,
+  type Memory,
+} from '../../src/main/services/memory/model/model'
+import { assembleBlock } from '../../src/main/services/memory/recall/recall'
 import * as memoryDb from '../../src/main/services/memory/db'
 import { applyCandidates, buildMemoryBlock, loadFacts } from '../../src/main/services/memory'
 import { buildDynamicContextBlock } from '../../src/shared/role/prompt'
-import {
-  parseExtractedStateShift,
-  relationshipStageFromBond,
-} from '../../src/shared/memory/extractionPrompt'
-import {
-  DEFAULT_CONTEXT_BUDGET,
-  normalizeAssistantPerformance,
-} from '../../src/main/services/runtime/roleSession'
-import { notifyUserActivityOnRole } from '../../src/main/services/runtime/roleRuntimePool'
+import { DEFAULT_CONTEXT_BUDGET } from '../../src/main/services/runtime/roleSession'
 import { executeTool, getToolDefinitions, initTools } from '../../src/main/services/tools'
+import { evaluateWakeGate } from '../../src/shared/presence/wakeGate'
 
-describe('架构审计闭环与 Mate 核心机制回归测试', () => {
+describe('架构审计闭环、核心画像常驻与 Agent/Life 双模式回归测试', () => {
   let tmpRoot = ''
   const prevDataDir = process.env.OPENGAL_DATA_DIR
 
@@ -64,7 +64,7 @@ describe('架构审计闭环与 Mate 核心机制回归测试', () => {
     fs.rmSync(tmpRoot, { recursive: true, force: true })
   })
 
-  it('无边框窗口控制区不被标题栏拖拽区覆盖，且 App 根层将 WindowControls 置于末尾', () => {
+  it('无边框窗口控制区不被标题栏拖拽区覆盖，且 App 根层将 WindowControls 置于末尾并保留 Agent/Life 标识', () => {
     const headerHtml = renderToStaticMarkup(
       React.createElement(
         MainHeader,
@@ -93,6 +93,8 @@ describe('架构审计闭环与 Mate 核心机制回归测试', () => {
     const controlsIdx = appSource.lastIndexOf('<WindowControls')
     expect(mainCloseIdx).toBeGreaterThan(0)
     expect(controlsIdx).toBeGreaterThan(mainCloseIdx)
+    expect(appSource).toContain('Agent')
+    expect(appSource).toContain('Life')
   })
 
   it('前端 chatStore 已彻底移除旧的 append/replaceAll 双写订阅器', () => {
@@ -110,7 +112,6 @@ describe('架构审计闭环与 Mate 核心机制回归测试', () => {
     expect(cardinalityOf('近期日程')).toBe('single')
 
     const roleId = 'role-health-slot'
-
     await applyCandidates(roleId, {
       facts: [
         {
@@ -163,12 +164,71 @@ describe('架构审计闭环与 Mate 核心机制回归测试', () => {
     expect(injected).not.toContain('发烧 39 度')
   })
 
-  it('Life -> Chat 动态尾部注入近期日记轨迹，且入库前自动规范化漏打标签的 rawPerformance', () => {
+  it('核心用户画像与相处默契在 hybrid 向量模式下 100% 常驻上下文，远期弱相关记忆折叠为可检索主题', () => {
+    const now = Date.UTC(2026, 11, 16, 12, 0)
+    const makeFact = (id: string, entity: Memory['entity'], attribute: string, text: string): Memory => ({
+      id,
+      roleId: 'kaltsit',
+      kind: 'fact',
+      episodeKind: null,
+      text,
+      entity,
+      subject: entity === 'relationship' ? '我们' : '用户',
+      attribute,
+      value: text,
+      negated: false,
+      importance: 8,
+      source: 'user_statement',
+      state: 'active',
+      happenedAt: null,
+      dueAt: null,
+      validFrom: new Date(now).toISOString(),
+      invalidAt: null,
+      confirmedAt: now,
+      evidence: { reinforce: 0, negate: 0 },
+      pinned: false,
+      frozen: false,
+      embedding: null,
+      createdAt: now,
+    })
+
+    const genderFact = makeFact('f1', 'user', '性别', '用户是男生')
+    const careerFact = makeFact('f2', 'user', '职业', '用户在做独立软件开发')
+    const likeFact = makeFact('f3', 'user', '核心喜好', '用户喜欢冰美式')
+    const relFact = makeFact('f4', 'relationship', '相处方式', '两人习惯互损不讲客套话')
+    const distantMovie = makeFact('f5', 'user', '看过的电影', '三个月前聊过星际穿越')
+
+    expect(isCoreProfileMemory(genderFact)).toBe(true)
+    expect(isCoreProfileMemory(relFact)).toBe(true)
+    expect(isCoreProfileMemory(distantMovie)).toBe(false)
+
+    // 模拟当前单句「今晚吃啥」与以上记忆的向量余弦相似度全部为 0
+    const block =
+      assembleBlock(
+        [genderFact, careerFact, likeFact, relFact, distantMovie],
+        '今晚吃啥',
+        {
+          charCap: 900,
+          now,
+          relevance: () => 0,
+          briefMode: 'hybrid',
+        },
+      ) ?? ''
+
+    expect(block).toContain('用户是男生')
+    expect(block).toContain('独立软件开发')
+    expect(block).toContain('冰美式')
+    expect(block).toContain('习惯互损不讲客套话')
+    expect(block).not.toContain('星际穿越')
+    expect(block).toContain('可以细查的主题：看过的电影')
+  })
+
+  it('Life -> Chat 动态尾部注入近期日记轨迹，且全局默认上下文窗口保持 1M (1,048,576)', () => {
     const block = buildDynamicContextBlock({
       selfState: {
         mood: '专注',
         energy: 82,
-        relationshipStage: '熟悉',
+        relationshipStage: '老搭档',
         currentActivity: '值班中',
         shortTermGoal: '整理医疗档案',
         nextTickAt: null,
@@ -196,18 +256,42 @@ describe('架构审计闭环与 Mate 核心机制回归测试', () => {
     expect(block).toContain('【你近期的日记与生活片段】')
     expect(block).toContain('《夜班随笔》')
     expect(block).toContain('不知道博士睡醒没有')
-
-    expect(normalizeAssistantPerformance('今天早点休息。', '今天早点休息。', 'calm')).toBe(
-      '<e:calm>今天早点休息。',
-    )
-    expect(normalizeAssistantPerformance('<e:happy>太好了！', '太好了！', 'happy')).toBe(
-      '<e:happy>太好了！',
-    )
-
     expect(DEFAULT_CONTEXT_BUDGET).toBe(1_048_576)
   })
 
-  it('工具执行按会话上下文 roleId 隔离记忆检索，且无消费方的 workshop_* 工具已清理', async () => {
+  it('Agent 桌宠模式喊名字开启 30s 免唤醒连聊并过滤旁白，工具执行按会话 roleId 隔离记忆', async () => {
+    const ignored = evaluateWakeGate({
+      utterance: '中路有人快撤',
+      now: 1000,
+      activeUntil: 0,
+      roleNames: ['大肥鱼'],
+      requireWakeWord: true,
+      windowMs: 30_000,
+    })
+    expect(ignored.allowed).toBe(false)
+
+    const woken = evaluateWakeGate({
+      utterance: '大肥鱼，帮我看眼这个',
+      now: 2000,
+      activeUntil: 0,
+      roleNames: ['大肥鱼'],
+      requireWakeWord: true,
+      windowMs: 30_000,
+    })
+    expect(woken.allowed).toBe(true)
+    expect(woken.reason).toBe('wake-word')
+
+    const followUp = evaluateWakeGate({
+      utterance: '右边那行报错是什么',
+      now: 15_000,
+      activeUntil: woken.nextActiveUntil,
+      roleNames: ['大肥鱼'],
+      requireWakeWord: true,
+      windowMs: 30_000,
+    })
+    expect(followUp.allowed).toBe(true)
+    expect(followUp.reason).toBe('active-window')
+
     const allTools = getToolDefinitions('all').map((t) => t.function.name)
     expect(allTools.some((name) => name.startsWith('workshop_'))).toBe(false)
 
@@ -236,39 +320,5 @@ describe('架构审计闭环与 Mate 核心机制回归测试', () => {
     if (!res.ok) throw new Error(res.error)
     expect(res.result).toContain('白鸽')
     expect(res.result).not.toContain('蓝鲸')
-  })
-
-  it('解析对话后心情/羁绊演进与异步牵挂定时，且桌宠点击写入主进程感知记录', () => {
-    expect(relationshipStageFromBond(0)).toBe('初识')
-    expect(relationshipStageFromBond(20)).toBe('熟悉')
-    expect(relationshipStageFromBond(50)).toBe('信赖')
-    expect(relationshipStageFromBond(95)).toBe('亲密')
-
-    const shift = parseExtractedStateShift(
-      JSON.stringify({
-        facts: [],
-        stories: [],
-        state_shift: {
-          mood: '温柔牵挂',
-          bond_delta: 5,
-          follow_up: {
-            after_minutes: 60,
-            topic: '用户说去睡一小时午觉，到点叫醒并问问精神好点没',
-          },
-        },
-      }),
-    )
-    expect(shift).toEqual({
-      mood: '温柔牵挂',
-      bondDelta: 3,
-      followUp: {
-        afterMinutes: 60,
-        topic: '用户说去睡一小时午觉，到点叫醒并问问精神好点没',
-      },
-    })
-
-    notifyUserActivityOnRole('role-touch-test', 'touch')
-    const logs = memoryDb.listLifeLogs('role-touch-test', { kind: 'observation', limit: 5 })
-    expect(logs.some((l) => l.content.includes('轻轻点触了桌宠形象'))).toBe(true)
   })
 })

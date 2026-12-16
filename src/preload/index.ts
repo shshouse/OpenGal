@@ -152,8 +152,8 @@ const api = {
       invoke<RuntimePoolSnapshotView>(IpcChannels.runtime.setLifePaused, roleId, paused),
     focus: (roleId: string | null) =>
       invoke<RuntimePoolSnapshotView>(IpcChannels.runtime.focus, roleId),
-    notifyUserActivity: (roleId: string, kind?: number | 'touch') =>
-      invoke<boolean>(IpcChannels.runtime.userActivity, roleId, kind),
+    notifyUserActivity: (roleId: string) =>
+      invoke<boolean>(IpcChannels.runtime.userActivity, roleId),
     triggerLifeTick: (roleId: string) =>
       invoke<boolean>(IpcChannels.runtime.triggerLifeTick, roleId),
     onChanged: (listener: (snapshot: RuntimePoolSnapshotView) => void) => {

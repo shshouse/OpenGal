@@ -70,6 +70,7 @@ let config: MemoryConfig = {
   batchTurns: 8,
   idleMinutes: 5,
   fallbackHours: 12,
+  briefMode: 'hybrid',
 }
 
 export function initMemoryStore(
