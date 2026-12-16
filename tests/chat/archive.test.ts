@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const history = {
-  append: vi.fn(),
-  replaceAll: vi.fn(),
   archiveRange: vi.fn(),
+  clear: vi.fn(),
 }
 
 ;(globalThis as unknown as { window: unknown }).window = {
@@ -23,13 +22,11 @@ function resetStore(): void {
   })
 }
 
-describe('chat archive boundary', () => {
-  beforeEach(async () => {
-    history.append.mockReset().mockResolvedValue({ success: true, data: [1] })
-    history.replaceAll.mockReset().mockResolvedValue({ success: true, data: true })
+describe('chat archive & clear boundary (single-owner main persistence)', () => {
+  beforeEach(() => {
     history.archiveRange.mockReset().mockResolvedValue({ success: true, data: 2 })
+    history.clear.mockReset().mockResolvedValue({ success: true, data: 3 })
     resetStore()
-    await new Promise((resolve) => setTimeout(resolve, 0))
   })
 
   it('缺少数据库 ID 时保持本地消息不变', async () => {
@@ -48,23 +45,20 @@ describe('chat archive boundary', () => {
     expect(history.archiveRange).not.toHaveBeenCalled()
   })
 
-  it('持久化失败时写入 persistError', async () => {
-    history.append.mockRejectedValue(new Error('disk full'))
-
-    useChatStore.getState().appendUser('hello')
-
-    await vi.waitFor(() => {
-      expect(useChatStore.getState().persistError).toContain('disk full')
+  it('清空会话时直接调用主进程 chatHistory.clear 而非全表覆盖', async () => {
+    useChatStore.setState({
+      messages: [{ role: 'user', content: 'a', userText: 'a', dbId: 1 }],
     })
+    useChatStore.getState().clear()
+    expect(useChatStore.getState().messages).toHaveLength(0)
+    expect(history.clear).toHaveBeenCalledWith('c-test')
   })
 
-  it('append 返回 ID 数量不匹配时视为失败', async () => {
-    history.append.mockResolvedValue({ success: true, data: [] })
-
-    useChatStore.getState().appendUser('hello')
-
+  it('主进程 clear 异常时写入 persistError', async () => {
+    history.clear.mockRejectedValue(new Error('disk locked'))
+    useChatStore.getState().clear()
     await vi.waitFor(() => {
-      expect(useChatStore.getState().persistError).toContain('返回值不完整')
+      expect(useChatStore.getState().persistError).toContain('disk locked')
     })
   })
 })

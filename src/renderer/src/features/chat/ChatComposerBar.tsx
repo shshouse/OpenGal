@@ -84,7 +84,13 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
           return
         }
         setWakeHint(null)
-        send(gate.cleanedUtterance || clean)
+        const utterance = gate.cleanedUtterance || clean
+        // 明确喊名字时立刻应答；处于 30s 连续窗口内时交给三态导演过滤半句话与自言自语
+        if (gate.reason === 'wake-word') {
+          send(utterance)
+        } else {
+          offerUtterance(utterance)
+        }
         return
       }
 

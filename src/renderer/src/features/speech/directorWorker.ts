@@ -394,27 +394,38 @@ async function captureScreen(): Promise<{ dataUrl: string; at: number } | null> 
   return null
 }
 
-/** 导演直接给出台词：记录用户原话与角色台词，再进入 TTS/演出队列，不走主管线生成 */
+/** 导演直接给出台词：统一经主进程 RoleSession 落库并进入记忆缓冲，再推入演出队列 */
 function speakDirect(line: string, userText: string): void {
   const card = useRoleStore.getState().getActive()
-  const name = card?.displayName || card?.name || 'assistant'
-  const chat = useChatStore.getState()
-  if (userText.trim()) chat.appendUser(userText)
+  if (!card) return
+  const name = card.displayName || card.name || 'assistant'
   const parsed = parsePerformance(line)
   if (parsed.segments.length === 0) return
   const startedAt = Date.now()
-  for (const segment of parsed.segments) {
-    pipelineBus.emit('llm:dialog', {
-      name,
-      text: segment.text,
-      emotion: segment.emotion,
-      motion: segment.motion,
-      roleId: card?.id,
-      segmentId: crypto.randomUUID(),
-      turnStartedAt: startedAt,
+
+  void window.opengal.session
+    ?.commitDirect?.({
+      roleId: card.id,
+      ...(userText.trim() ? { userText: userText.trim() } : {}),
+      assistantRaw: parsed.raw,
     })
-  }
-  chat.finalizeStream(parsed.raw)
+    .then((res) => {
+      const assistantClientId = res?.data?.assistantClientId
+      for (const segment of parsed.segments) {
+        pipelineBus.emit('llm:dialog', {
+          name,
+          text: segment.text,
+          emotion: segment.emotion,
+          motion: segment.motion,
+          roleId: card.id,
+          ...(assistantClientId ? { assistantClientId } : {}),
+          language: card.language,
+          segmentId: crypto.randomUUID(),
+          turnStartedAt: startedAt,
+        })
+      }
+    })
+    .catch(() => {})
 }
 
 async function askDirector(
@@ -473,8 +484,8 @@ async function askDirector(
   let allowScreen = screenContext
   if (allowScreen) {
     if (cfgAll) {
-      const sub = resolveSlotConfig(cfgAll.llm, cfgAll.llmPresets, cfgAll.llmSubPresetId, 'sub')
-      if (sub.config.multimodal !== true) allowScreen = false
+      const mainSlot = resolveSlotConfig(cfgAll.llm, cfgAll.llmPresets, cfgAll.llmSubPresetId, 'main')
+      if (mainSlot.config.multimodal === false) allowScreen = false
     }
   }
   let screenIncluded = false

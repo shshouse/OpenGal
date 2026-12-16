@@ -349,7 +349,7 @@ export function RoleWorkshopPanel({
                   mode === 'agent' ? 'bg-brand text-brand-foreground' : 'text-muted-foreground',
                 )}
               >
-                Agent
+                安静陪伴
               </button>
               <button
                 type="button"
@@ -359,7 +359,7 @@ export function RoleWorkshopPanel({
                   mode === 'life' ? 'bg-brand text-brand-foreground' : 'text-muted-foreground',
                 )}
               >
-                Life
+                自主生活
               </button>
             </div>
           </div>

@@ -16,6 +16,7 @@ import {
 import { createBlankRoleDir, sanitizeFolderName } from '../services/role/store'
 import {
   abortRoleSessionTurn,
+  commitDirectRoleTurn,
   sendRoleSessionTurn,
 } from '../services/runtime/roleSession'
 import {
@@ -95,9 +96,18 @@ const sessionSendSchema = z.object({
   clientId: z.string().max(128).optional(),
 })
 
+const sessionCommitDirectSchema = z.object({
+  roleId: roleIdSchema,
+  userText: z.string().max(40_000).optional(),
+  assistantRaw: z.string().min(1).max(40_000),
+})
+
 export function registerRuntimeAndWorkshopIpc(): void {
   handleValidated(IpcChannels.session.send, [sessionSendSchema], (payload) =>
     sendRoleSessionTurn(payload),
+  )
+  handleValidated(IpcChannels.session.commitDirect, [sessionCommitDirectSchema], (payload) =>
+    commitDirectRoleTurn(payload),
   )
   handleValidated(IpcChannels.session.abort, [roleIdSchema], (roleId) => {
     abortRoleSessionTurn(roleId)
@@ -224,9 +234,9 @@ export function registerRuntimeAndWorkshopIpc(): void {
   )
   handleValidated(
     IpcChannels.runtime.userActivity,
-    [roleIdSchema],
-    (roleId) => {
-      notifyUserActivityOnRole(roleId)
+    [roleIdSchema, z.union([z.number().positive(), z.literal('touch')]).optional()],
+    (roleId, kind) => {
+      notifyUserActivityOnRole(roleId, kind)
       return true
     },
   )

@@ -6,6 +6,22 @@ export interface ExtractionTranscriptEntry {
   at: number
 }
 
+export interface ExtractedStateShift {
+  mood?: string
+  bondDelta?: number
+  followUp?: {
+    afterMinutes: number
+    topic: string
+  } | null
+}
+
+export function relationshipStageFromBond(score: number): string {
+  if (score >= 90) return '亲密'
+  if (score >= 45) return '信赖'
+  if (score >= 15) return '熟悉'
+  return '初识'
+}
+
 export const MEMORY_EXTRACTION_SYSTEM_PROMPT = `你是角色陪伴记忆提取器。从对话记录中提取值得记住的长期事实、近期重要近况与共同故事。
 
 每条候选必须同时满足三条标准，否则不要输出：
@@ -29,9 +45,9 @@ frozen：对方明确要求"记住""别忘了"时设为 true。
 对方改口时只输出最新成立的值。stories 是故事：kind 取值 event（共同经历）/ promise（约定）/ milestone（关系里程碑）/ joke（共同梗）。promise 尽量填写 due_at（ISO 日期字符串，推不出填 null）。
 不记：无实质信息的寒暄、瞬间语气词。
 
-只输出一个 JSON 对象，不要任何其他文字：
-{"facts":[{"text":"不超过40字","entity":"user","subject":"用户","attribute":"生日","object":"3月15日","polarity":true,"attributed_to":"user","importance":10,"confidence":1.0,"reason":"简短理由","valid_until":null,"frozen":false}],"stories":[{"kind":"promise","text":"不超过40字","importance":7,"reason":"简短理由","due_at":null}]}
-没有可提取内容时输出 {"facts":[],"stories":[]}`
+只输出一个 JSON 对象，不要任何其他文字（state_shift 用于沉淀这段对话后的情绪余韵、关系温度变化以及是否需要稍后定点跟进关心；若对方提到"睡一小时后叫我""下午三点去面试"等需要稍后跟进的事，在 follow_up 填写预计分钟数与主题，否则填 null）：
+{"facts":[{"text":"不超过40字","entity":"user","subject":"用户","attribute":"生日","object":"3月15日","polarity":true,"attributed_to":"user","importance":10,"confidence":1.0,"reason":"简短理由","valid_until":null,"frozen":false}],"stories":[{"kind":"promise","text":"不超过40字","importance":7,"reason":"简短理由","due_at":null}],"state_shift":{"mood":"neutral|happy|sad|angry|shy|calm","bond_delta":1,"follow_up":null}}
+没有可提取记忆时输出 {"facts":[],"stories":[],"state_shift":{"mood":"neutral","bond_delta":0,"follow_up":null}}`
 
 export function formatExtractionTranscript(
   entries: readonly ExtractionTranscriptEntry[],
@@ -108,5 +124,37 @@ export function parseExtractedMemoryCandidates(raw: string): MemoryApplyPayload 
     return { facts, stories }
   } catch {
     return { facts: [], stories: [] }
+  }
+}
+
+export function parseExtractedStateShift(raw: string): ExtractedStateShift | null {
+  const m = raw.match(/\{[\s\S]*\}/)
+  if (!m) return null
+  try {
+    const parsed = JSON.parse(m[0]) as { state_shift?: unknown }
+    if (!parsed.state_shift || typeof parsed.state_shift !== 'object' || Array.isArray(parsed.state_shift)) {
+      return null
+    }
+    const s = parsed.state_shift as Record<string, unknown>
+    const mood = typeof s.mood === 'string' && s.mood.trim() ? s.mood.trim().slice(0, 32) : undefined
+    const rawDelta = typeof s.bond_delta === 'number' && Number.isFinite(s.bond_delta) ? Math.round(s.bond_delta) : undefined
+    const bondDelta = rawDelta !== undefined ? Math.max(-3, Math.min(3, rawDelta)) : undefined
+
+    let followUp: ExtractedStateShift['followUp'] = null
+    if (s.follow_up && typeof s.follow_up === 'object' && !Array.isArray(s.follow_up)) {
+      const f = s.follow_up as Record<string, unknown>
+      const mins = typeof f.after_minutes === 'number' && Number.isFinite(f.after_minutes) ? Math.round(f.after_minutes) : 0
+      const topic = typeof f.topic === 'string' ? f.topic.trim().slice(0, 120) : ''
+      if (mins >= 1 && mins <= 1440 && topic) {
+        followUp = { afterMinutes: mins, topic }
+      }
+    }
+    return {
+      ...(mood ? { mood } : {}),
+      ...(bondDelta !== undefined ? { bondDelta } : {}),
+      followUp,
+    }
+  } catch {
+    return null
   }
 }

@@ -29,11 +29,9 @@ interface ChatState {
   error: string | null
   persistError: string | null
   streamingSegments: StreamingSegment[]
-  appendUser: (message: string, images?: string[]) => void
   replaceError: (error: string | null) => void
   setSending: (sending: boolean) => void
   appendStreamingSegment: (segment: StreamingSegment) => void
-  finalizeStream: (content?: string, toolCalls?: ToolCallRecord[]) => void
   archiveFront: (count: number, offset?: number) => Promise<void>
   dropFront: (count: number, offset?: number) => void
   clear: () => void
@@ -63,35 +61,6 @@ interface ChatState {
   ) => void
 }
 
-function makeClientId(prefix: string): string {
-  const rand =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  return `${prefix}:${rand}`
-}
-
-function buildUserContent(text: string, images?: string[]): ChatMessage['content'] {
-  if (!images || images.length === 0) return text
-  const parts: MessageContentPart[] = []
-  if (text) parts.push({ type: 'text', text })
-  for (const url of images) {
-    parts.push({ type: 'image_url', image_url: { url } })
-  }
-  return parts
-}
-
-// 库侧已由动作自行同步（hydrate/归档/切角色），跳过订阅器的一轮持久化
-let suppressPersist = 0
-
-function isAppendOf(prev: unknown[], cur: unknown[]): boolean {
-  if (prev.length > cur.length) return false
-  for (let i = 0; i < prev.length; i++) {
-    if (prev[i] !== cur[i]) return false
-  }
-  return true
-}
-
 export const useChatStore = create<ChatState>((set, get) => ({
   sessionId: null,
   sessions: {},
@@ -101,45 +70,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   error: null,
   persistError: null,
   streamingSegments: [],
-  appendUser: (message, images) => {
-    const userMsg: PersistedUserMessage = {
-      role: 'user' as const,
-      content: buildUserContent(message, images),
-      userText: message,
-      clientId: makeClientId('u'),
-      ts: Date.now(),
-    }
-    if (images && images.length > 0) userMsg.images = images
-    set((state) => ({ messages: [...state.messages, userMsg] }))
-  },
   replaceError: (error) => set({ error }),
   setSending: (isSending) => set({ isSending }),
   appendStreamingSegment: (segment) =>
     set((state) => ({ streamingSegments: [...state.streamingSegments, segment] })),
-  finalizeStream: (content, toolCalls) => {
-    const { streamingSegments } = get()
-    const trimmed = (content ?? '').trim()
-    const persistContent =
-      trimmed || streamingSegments.map((s) => s.item.text).join('')
-    if (persistContent) {
-      const persisted: PersistedAssistantMessage = {
-        role: 'assistant' as const,
-        content: persistContent,
-        clientId: makeClientId('a'),
-        ts: Date.now(),
-      }
-      if (toolCalls && toolCalls.length > 0) {
-        persisted.toolCalls = toolCalls
-      }
-      set((state) => ({
-        messages: [...state.messages, persisted],
-        streamingSegments: []
-      }))
-    } else {
-      set({ streamingSegments: [] })
-    }
-  },
-  // 存档式压缩：库侧按 id 锚点标记 archived（原文保留），本地移除前缀，摘要由 llmWorker 持久化
   archiveFront: async (count, offset = 0) => {
     const { sessionId, messages } = get()
     if (!sessionId || count <= 0 || offset < 0 || offset + count > messages.length) return
@@ -160,19 +94,28 @@ export const useChatStore = create<ChatState>((set, get) => ({
       console.warn(`[chatStore] 归档失败: ${res?.error ?? '未知错误'}`)
       return
     }
-    suppressPersist++
     set((state) => ({
       messages: [...state.messages.slice(0, offset), ...state.messages.slice(offset + count)],
     }))
   },
   clear: () => {
-    set({ messages: [], error: null, persistError: null, streamingSegments: [] })
+    const { sessionId } = get()
+    set((state) => ({
+      messages: [],
+      ...(sessionId ? { sessions: { ...state.sessions, [sessionId]: { messages: [] } } } : {}),
+      error: null,
+      persistError: null,
+      streamingSegments: [],
+    }))
+    if (sessionId) {
+      void window.opengal?.chatHistory?.clear?.(sessionId)?.catch((err: Error) => {
+        set({ persistError: `清空历史失败：${err.message}` })
+      })
+    }
   },
-  // 库侧已提交过归档，这里只做本地移除
   dropFront: (count, offset = 0) => {
     const { messages } = get()
     if (count <= 0 || offset < 0 || offset + count > messages.length) return
-    suppressPersist++
     set((state) => ({
       messages: [...state.messages.slice(0, offset), ...state.messages.slice(offset + count)],
     }))
@@ -212,7 +155,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const sessions = { ...state.sessions, [roleId]: { messages: loaded } }
       const hydratedIds = { ...state.hydratedIds, [roleId]: true as const }
       if (state.sessionId === roleId) {
-        suppressPersist++
         return { sessions, hydratedIds, messages: loaded }
       }
       return { sessions, hydratedIds }
@@ -229,7 +171,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const sessions = { ...state.sessions, [roleId]: { messages: loaded } }
       const hydratedIds = { ...state.hydratedIds, [roleId]: true as const }
       if (state.sessionId === roleId) {
-        suppressPersist++
         return { sessions, hydratedIds, messages: loaded }
       }
       return { sessions, hydratedIds }
@@ -281,7 +222,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
           : [...curList, wrapped]
       const sessions = { ...state.sessions, [roleId]: { messages: nextList } }
       if (state.sessionId === roleId) {
-        suppressPersist++
         return { sessions, messages: nextList }
       }
       return { sessions }
@@ -321,7 +261,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (!changed) return state
       const sessions = { ...state.sessions, [roleId]: { messages: nextList } }
       if (state.sessionId === roleId) {
-        suppressPersist++
         return { sessions, messages: nextList }
       }
       return { sessions }
@@ -357,7 +296,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((state) => {
       const sessions = { ...state.sessions, [roleId]: { messages: nextList } }
       if (state.sessionId === roleId) {
-        suppressPersist++
         return { sessions, messages: nextList }
       }
       return { sessions }
@@ -374,54 +312,3 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   }
 }))
-
-// 增量持久化到 SQLite：纯追加走 append，其余（清空/异常编辑）走 replaceAll
-useChatStore.subscribe((state, prev) => {
-  if (state.messages === prev.messages && state.sessionId === prev.sessionId) return
-  if (state.sessionId !== prev.sessionId) return
-  if (suppressPersist > 0) {
-    suppressPersist--
-    return
-  }
-  const { sessionId, messages } = state
-  if (!sessionId) return
-  if (isAppendOf(prev.messages, messages)) {
-    const added = messages.slice(prev.messages.length)
-    if (added.length > 0) {
-      const refs = added as ChatMessage[]
-      void window.opengal.chatHistory
-        .append(sessionId, refs)
-        .then((res) => {
-          if (!res?.success || !Array.isArray(res.data) || res.data.length !== refs.length) {
-            useChatStore.setState({
-              persistError: res?.error ?? '消息保存失败：返回值不完整',
-            })
-            return
-          }
-          const ids = res.data
-          suppressPersist++
-          useChatStore.setState((state) => ({
-            persistError: null,
-            messages: state.messages.map((m) => {
-              const idx = refs.indexOf(m as ChatMessage)
-              return idx >= 0 ? ({ ...m, dbId: ids[idx] } as typeof m) : m
-            }),
-          }))
-        })
-        .catch((err: Error) => {
-          useChatStore.setState({ persistError: `消息保存失败：${err.message}` })
-        })
-    }
-  } else {
-    void window.opengal.chatHistory
-      .replaceAll(sessionId, messages as ChatMessage[])
-      .then((res) => {
-        useChatStore.setState({
-          persistError: res?.success ? null : (res?.error ?? '历史保存失败'),
-        })
-      })
-      .catch((err: Error) => {
-        useChatStore.setState({ persistError: `历史保存失败：${err.message}` })
-      })
-  }
-})

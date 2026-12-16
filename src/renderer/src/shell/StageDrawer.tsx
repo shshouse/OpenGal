@@ -50,10 +50,7 @@ export function StageDrawer({
       data-role-stage
       className="flex h-full w-[290px] shrink-0 flex-col border-l bg-card/40 lg:w-[340px]"
     >
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 select-none items-center gap-2 border-b bg-card/40 pl-3 pr-36"
-      >
+      <div className="flex h-12 shrink-0 select-none items-center gap-2 border-b bg-card/40 pl-3 pr-36">
         <button
           type="button"
           onClick={onClose}
@@ -64,7 +61,9 @@ export function StageDrawer({
         >
           <PanelRightClose className="size-4" />
         </button>
-        <span className="truncate text-xs font-medium text-muted-foreground">角色舞台</span>
+        <div className="flex h-full min-w-0 flex-1 items-center" style={DRAG}>
+          <span className="truncate text-xs font-medium text-muted-foreground">角色舞台</span>
+        </div>
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -99,9 +98,9 @@ export function StageDrawer({
                   : liveActivity ||
                     (activeMode === 'life'
                       ? lifePaused
-                        ? 'Life 已暂停'
-                        : 'Life 自主生活中'
-                      : 'Agent 在旁待命')}
+                        ? '自主循环已暂停'
+                        : '自主生活中'
+                      : '安静陪伴中')}
               </p>
             </div>
 
@@ -117,7 +116,7 @@ export function StageDrawer({
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  Agent
+                  安静陪伴
                 </button>
                 <button
                   type="button"
@@ -129,7 +128,7 @@ export function StageDrawer({
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  Life
+                  自主生活
                 </button>
               </div>
 

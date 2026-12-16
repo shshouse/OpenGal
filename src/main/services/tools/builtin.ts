@@ -19,7 +19,6 @@ import { isScreenWatchEnabled, lookAtScreen } from '../perception/screenWatch'
 import { SCREEN_FALLBACK_MARKER, SCREEN_FRAME_MARKER, SCREEN_SHEET_MARKER } from '@shared/presence/screen'
 import { actTool } from './act'
 import { changeOutfitTool } from './outfit'
-import { workshopBuiltinTools } from './workshopTools'
 
 type RetryFn = <T>(task: () => Promise<T>, opts?: { retries?: number }) => Promise<T>
 async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
@@ -348,8 +347,13 @@ async function handleReadWebPage(url: string): Promise<string> {
 
 const RECALL_CHAR_CAP = 1200
 
-async function handleRecallMemory(query: string, from?: string, to?: string): Promise<string> {
-  const roleId = readConfig().activeRoleId
+async function handleRecallMemory(
+  query: string,
+  from?: string,
+  to?: string,
+  sessionRoleId?: string,
+): Promise<string> {
+  const roleId = sessionRoleId || readConfig().activeRoleId
   if (!roleId) throw new Error('当前没有激活角色')
   const fromTs = from ? Date.parse(from) : NaN
   const toTs = to ? Date.parse(to) : NaN
@@ -415,12 +419,11 @@ export function registerBuiltinTools(): void {
           '检索长期记忆（过去的事实、约定、偏好、共同经历）和相关历史原话。用户提到"以前/上次/你还记得"、或问某句话具体怎么说的时使用。记忆简报只是索引，问具体原话、时间、顺序时必须调用本工具查证。返回记忆片段，以及带时间戳和相邻对话的原话；用户限定时间段时用 from/to 传入日期。',
         schema: recallMemorySchema,
       },
-      async (args) => handleRecallMemory(args.query, args.from, args.to),
+      async (args, ctx) => handleRecallMemory(args.query, args.from, args.to, ctx?.roleId),
     ),
     actTool,
     changeOutfitTool,
   ]
-  for (const tool of tools) registerTool(tool.def, tool.handle, 'companion')
-  for (const wsTool of workshopBuiltinTools) registerTool(wsTool.def, wsTool.handle, 'workshop')
-  logBus.info('tools', `内置工具已注册: 陪伴=${tools.length} 工坊=${workshopBuiltinTools.length}`)
+  for (const tool of tools) registerTool(tool.def, tool.handle)
+  logBus.info('tools', `内置工具已注册: ${tools.length} 项`)
 }

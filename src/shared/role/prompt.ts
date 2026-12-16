@@ -1,5 +1,5 @@
 import { formatSelfStateBlock, formatStyleAnchorBlock } from './styleAnchor'
-import type { RoleStateSnapshot } from './types'
+import type { LifeLogEntry, RoleStateSnapshot } from './types'
 import { STANDARD_EMOTIONS, type RoleCard } from './index'
 import { speechLanguageLabel } from '../dialogue/subtitles'
 
@@ -59,10 +59,31 @@ export interface PromptBuildOptions {
   omitDynamic?: boolean
 }
 
-/** 每轮都会变化的内容：自身状态、外观状态、记忆简报与额外语感锚点。放在历史之后，确保前缀恒定。 */
+function formatRecentLifeLogsBlock(logs?: readonly LifeLogEntry[] | null): string {
+  if (!logs || logs.length === 0) return ''
+  const kindLabel: Record<string, string> = {
+    diary: '日记',
+    action: '行动',
+    observation: '见闻',
+    thought: '心事',
+  }
+  const lines = logs
+    .slice(0, 4)
+    .map((item) => {
+      const tag = kindLabel[item.kind] ?? item.kind
+      const titlePart = item.title?.trim() ? `《${item.title.trim()}》` : ''
+      return `- [${tag}]${titlePart} ${item.content.trim().slice(0, 140)}`
+    })
+    .filter(Boolean)
+  if (lines.length === 0) return ''
+  return ['【你近期的日记与生活片段】', ...lines].join('\n')
+}
+
+/** 每轮都会变化的内容：自身状态、外观状态、近期日记轨迹与记忆简报。放在历史之后，确保前缀恒定。 */
 export function buildDynamicContextBlock(input: {
   selfState?: RoleStateSnapshot | null
   stage?: StageSnapshot | null
+  recentLifeLogs?: readonly LifeLogEntry[] | null
   memoryBlock?: string
   envText?: string
 }): string {
@@ -72,6 +93,8 @@ export function buildDynamicContextBlock(input: {
   if (stateBlock) parts.push(stateBlock)
   const stageBlock = formatStageBlock(input.stage)
   if (stageBlock) parts.push(stageBlock)
+  const lifeBlock = formatRecentLifeLogsBlock(input.recentLifeLogs)
+  if (lifeBlock) parts.push(lifeBlock)
   if (input.memoryBlock?.trim()) parts.push(input.memoryBlock.trim())
   return parts.join('\n\n')
 }

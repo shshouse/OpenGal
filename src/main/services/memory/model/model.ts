@@ -189,6 +189,8 @@ const SINGLE_PREDICATES = new Set([
   '名字', '姓名', '全名', '昵称', '称呼',
   '职业', '工作', '公司', '学校', '专业', '年级',
   '身高', '体重', '手机号', '手机', '邮箱', '住址',
+  '近期身体状况', '身体状况', '健康状况',
+  '近期日程', '近期安排', '近期计划', '当前心情',
 ])
 
 export function cardinalityOf(predicate?: string | null): Cardinality {

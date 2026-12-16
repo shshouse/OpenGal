@@ -63,7 +63,7 @@ export function RoleDiaryPanel({ role }: Props): React.JSX.Element {
           <BookOpen className="size-5 text-muted-foreground" />
           <p className="text-sm font-medium">还没有日记</p>
           <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-            在「运行与状态」开启 Life 自主生活后，她写下的个人随笔与心情记录会成篇收藏在这里。
+            在「运行与状态」开启自主生活后，她写下的个人随笔与心情记录会成篇收藏在这里。
           </p>
         </div>
       ) : (

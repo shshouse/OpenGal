@@ -245,16 +245,17 @@ function startRuntimePoolBridge(): () => void {
     const activeCard = useRoleStore.getState().getActive()
     if (!activeCard || event.roleId !== activeCard.id) return
     const roleName = activeCard.displayName ?? activeCard.name
-    const parsed = parsePerformance(event.line)
+    const parsed = parsePerformance(event.rawLine ?? event.line)
     for (const seg of parsed.segments) {
       pipelineBus.emit('llm:dialog', {
         name: roleName,
         roleId: event.roleId,
+        ...(event.clientId ? { assistantClientId: event.clientId } : {}),
         segmentId: crypto.randomUUID(),
         language: activeCard.language,
         turnStartedAt: event.ts,
         text: seg.text,
-        emotion: seg.emotion,
+        emotion: seg.emotion ?? event.mood,
         motion: seg.motion,
         effect: seg.motion,
       })

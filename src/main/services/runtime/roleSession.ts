@@ -16,7 +16,11 @@ import type {
   RoleSessionSendInput,
   RoleSessionToolRecord,
 } from '@shared/dialogue/messages'
-import { SpeechStreamParser, extractAssistantDisplayText } from '@shared/dialogue/protocol'
+import {
+  SpeechStreamParser,
+  extractAssistantDisplayText,
+  parsePerformance,
+} from '@shared/dialogue/protocol'
 import { SCREEN_FALLBACK_MARKER, SCREEN_FRAME_MARKER, SCREEN_SHEET_MARKER } from '@shared/presence/screen'
 import { buildDynamicContextBlock, buildSystemPrompt } from '@shared/role/prompt'
 import type { ChatMessage, LLMUsage, MessageContentPart, ToolCall } from '@shared/types'
@@ -28,6 +32,7 @@ import { getMemoryBlock } from '../memory'
 import {
   commitCompression,
   getRoleState,
+  listLifeLogs,
   listSummaries,
   listUnarchivedMessages,
   memoryDbReady,
@@ -44,7 +49,7 @@ import { notifyUserActivityOnRole } from './roleRuntimePool'
 
 const MAX_TOOL_ROUNDS = 5
 const TURN_DEADLINE_MS = 5 * 60_000
-const DEFAULT_CONTEXT_BUDGET = 1_048_576
+export const DEFAULT_CONTEXT_BUDGET = 1_048_576
 
 interface RoleSessionSlot {
   turnSeq: number
@@ -260,10 +265,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
 
     // 2. 加载静态能力、未归档历史、分段摘要、记忆索引与陪伴工具
     const cfg = readConfig()
-    const turnBudget = Math.min(
-      card.llm?.contextWindow ?? cfg.llm.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
-      DEFAULT_CONTEXT_BUDGET,
-    )
+    const turnBudget = card.llm?.contextWindow ?? cfg.llm.contextWindow ?? DEFAULT_CONTEXT_BUDGET
     const tools = getToolDefinitions('companion')
     const caps = card.staticCapabilities
     const staticSystemPrompt = buildSystemPrompt(
@@ -310,10 +312,12 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
       card.outfitEntries?.find((o) => o.id === card.activeOutfitId)?.name ??
       card.activeOutfitId ??
       null
+    const recentLifeLogs = listLifeLogs(roleId, { limit: 4 })
     const dynamicContext = buildDynamicContextBlock({
       envText: formatCurrentEnvText(),
       selfState,
       stage: activeOutfitName ? { outfit: activeOutfitName } : null,
+      recentLifeLogs,
       memoryBlock: memoryBlock ?? undefined,
     })
 
@@ -460,7 +464,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
           repeatStreak = 0
           for (const tc of toolCalls) {
             const started = performance.now()
-            const exec = await executeTool(tc.function.name, tc.function.arguments)
+            const exec = await executeTool(tc.function.name, tc.function.arguments, { roleId })
             if (isStale()) return
             const durationMs = Math.round(performance.now() - started)
             let resultText = exec.ok ? exec.result : `工具执行失败: ${exec.error}`
@@ -527,7 +531,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
       const cleanFinalText = displayTextThisTurn.trim()
       if (cleanFinalText) {
         const assistantTs = Date.now()
-        const rawPerf = accumulatedRaw.trim() || cleanFinalText
+        const rawPerf = normalizeAssistantPerformance(accumulatedRaw, cleanFinalText, primaryEmotion)
         const savedIds = saveChatMessages(roleId, [
           {
             role: 'assistant',
@@ -591,4 +595,89 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
   })()
 
   return { turnId }
+}
+
+/** 保证写入历史前缀的每条角色回复都带有合法情绪标签锚点，防止长周期前缀漂移丢标签 */
+export function normalizeAssistantPerformance(
+  raw: string,
+  cleanText: string,
+  primaryEmotion?: string,
+): string {
+  const trimmedRaw = raw.trim()
+  if (/<e:[a-z0-9_-]+>/i.test(trimmedRaw)) {
+    return trimmedRaw
+  }
+  const emo = (primaryEmotion?.trim() || 'neutral').toLowerCase()
+  return `<e:${emo}>${trimmedRaw || cleanText}`
+}
+
+export async function commitDirectRoleTurn(input: {
+  roleId: string
+  userText?: string
+  assistantRaw: string
+}): Promise<{ assistantClientId: string }> {
+  const { roleId } = input
+  const parsed = parsePerformance(input.assistantRaw)
+  const cleanAssistant =
+    parsed.segments.map((s) => s.text).join('').trim() ||
+    extractAssistantDisplayText(input.assistantRaw).trim()
+  const primaryEmotion = parsed.segments.find((s) => s.emotion)?.emotion
+  const assistantClientId = `a:direct:${randomUUID()}`
+  if (!cleanAssistant) return { assistantClientId }
+
+  await memoryDbReady()
+  const now = Date.now()
+  const memoryEntries: Array<{ role: 'user' | 'assistant'; text: string; at: number }> = []
+
+  const cleanUser = input.userText?.trim() ?? ''
+  if (cleanUser) {
+    const userClientId = `u:direct:${randomUUID()}`
+    const userIds = saveChatMessages(roleId, [
+      { role: 'user', content: cleanUser, ts: now - 1, clientId: userClientId },
+    ])
+    broadcastSessionEvent({
+      type: 'message_committed',
+      roleId,
+      message: {
+        role: 'user',
+        content: cleanUser,
+        dbId: userIds[0],
+        ts: now - 1,
+        clientId: userClientId,
+      },
+    })
+    memoryEntries.push({ role: 'user', text: cleanUser, at: now - 1 })
+  }
+
+  const rawPerf = normalizeAssistantPerformance(input.assistantRaw, cleanAssistant, primaryEmotion)
+  const asstIds = saveChatMessages(roleId, [
+    {
+      role: 'assistant',
+      content: cleanAssistant,
+      rawPerformance: rawPerf,
+      ...(primaryEmotion ? { emotion: primaryEmotion } : {}),
+      ts: now,
+      clientId: assistantClientId,
+    },
+  ])
+  const assistantMsg: ChatMessage = {
+    role: 'assistant',
+    content: cleanAssistant,
+    rawPerformance: rawPerf,
+    ...(primaryEmotion ? { emotion: primaryEmotion } : {}),
+    dbId: asstIds[0],
+    ts: now,
+    clientId: assistantClientId,
+  }
+  memoryEntries.push({ role: 'assistant', text: cleanAssistant, at: now })
+  recordRoleDialogueForMemory(roleId, memoryEntries)
+  broadcastSessionEvent({
+    type: 'turn_done',
+    roleId,
+    turnId: assistantClientId,
+    ok: true,
+    displayText: cleanAssistant,
+    message: assistantMsg,
+  })
+  return { assistantClientId }
 }

@@ -55,6 +55,7 @@ export const IpcChannels = {
   },
   session: {
     send: 'session:send',
+    commitDirect: 'session:commitDirect',
     abort: 'session:abort',
     event: 'session:event',
   },
@@ -116,6 +117,7 @@ export const IpcChannels = {
     load: 'chatHistory:load',
     append: 'chatHistory:append',
     replaceAll: 'chatHistory:replaceAll',
+    clear: 'chatHistory:clear',
     setTranslation: 'chatHistory:setTranslation',
     archiveRange: 'chatHistory:archiveRange',
     latestMessageId: 'chatHistory:latestMessageId',

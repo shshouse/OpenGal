@@ -152,8 +152,8 @@ const api = {
       invoke<RuntimePoolSnapshotView>(IpcChannels.runtime.setLifePaused, roleId, paused),
     focus: (roleId: string | null) =>
       invoke<RuntimePoolSnapshotView>(IpcChannels.runtime.focus, roleId),
-    notifyUserActivity: (roleId: string) =>
-      invoke<boolean>(IpcChannels.runtime.userActivity, roleId),
+    notifyUserActivity: (roleId: string, kind?: number | 'touch') =>
+      invoke<boolean>(IpcChannels.runtime.userActivity, roleId, kind),
     triggerLifeTick: (roleId: string) =>
       invoke<boolean>(IpcChannels.runtime.triggerLifeTick, roleId),
     onChanged: (listener: (snapshot: RuntimePoolSnapshotView) => void) => {
@@ -306,6 +306,7 @@ const api = {
       invoke<number[]>(IpcChannels.chatHistory.append, roleId, messages),
     replaceAll: (roleId: string, messages: ChatMessage[]) =>
       invoke<boolean>(IpcChannels.chatHistory.replaceAll, roleId, messages),
+    clear: (roleId: string) => invoke<number>(IpcChannels.chatHistory.clear, roleId),
     setTranslation: (
       roleId: string,
       target: { dbId?: number; clientId?: string },
@@ -349,6 +350,8 @@ const api = {
   session: {
     send: (payload: import('@shared/dialogue/messages').RoleSessionSendInput) =>
       invoke<{ turnId: string }>(IpcChannels.session.send, payload),
+    commitDirect: (payload: { roleId: string; userText?: string; assistantRaw: string }) =>
+      invoke<{ assistantClientId: string }>(IpcChannels.session.commitDirect, payload),
     abort: (roleId: string) => invoke<boolean>(IpcChannels.session.abort, roleId),
     onEvent: (
       listener: (event: import('@shared/dialogue/messages').RoleSessionEvent) => void

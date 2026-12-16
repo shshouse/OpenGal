@@ -273,7 +273,7 @@ export function RoleCreatorPanel({
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
-                          Agent 伴随
+                          安静陪伴
                         </button>
                         <button
                           type="button"
@@ -285,7 +285,7 @@ export function RoleCreatorPanel({
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
-                          Life 自主生活
+                          自主生活
                         </button>
                       </div>
                     </div>
@@ -361,7 +361,7 @@ export function RoleCreatorPanel({
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
-                          Agent
+                          安静陪伴
                         </button>
                         <button
                           type="button"
@@ -373,7 +373,7 @@ export function RoleCreatorPanel({
                               : 'text-muted-foreground hover:text-foreground',
                           )}
                         >
-                          Life
+                          自主生活
                         </button>
                       </div>
                     </div>

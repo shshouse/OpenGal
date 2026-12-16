@@ -43,6 +43,8 @@ import { saveRoleCard } from '../role/cardWriter'
 import { appendRoleLog } from '../role/roleLogs'
 import { getToolDefinitions } from '../tools'
 import { handleWebSearch } from '../tools/builtin'
+import { recordRoleDialogueForMemory } from './roleMemoryExtractor'
+import { sendRoleSessionTurn } from './roleSession'
 
 interface ActiveRoleSlot {
   roleId: string
@@ -290,16 +292,21 @@ async function performLifeAction(
   if (action.type === 'speak') {
     const ts = Date.now()
     const clientId = `life:${roleId}:${ts}`
+    const spokenEmotion = action.emotion || mood || 'neutral'
+    const rawLineWithTag = /<e:[a-z0-9_-]+>/i.test(action.rawLine ?? '')
+      ? action.rawLine!
+      : `<e:${spokenEmotion}>${action.rawLine ?? action.line}`
     saveChatMessages(roleId, [
       {
         role: 'assistant',
         content: action.line,
-        ...(action.emotion ? { emotion: action.emotion } : { emotion: mood }),
-        ...(action.rawLine ? { rawPerformance: action.rawLine } : {}),
+        emotion: spokenEmotion,
+        rawPerformance: rawLineWithTag,
         ts,
         clientId,
       },
     ])
+    recordRoleDialogueForMemory(roleId, [{ role: 'assistant', text: action.line, at: ts }])
     appendLifeLog(roleId, {
       kind: 'action',
       title: '主动搭话',
@@ -314,6 +321,8 @@ async function performLifeAction(
     const payload: AutonomousSpeakPayload = {
       roleId,
       line: action.line,
+      rawLine: rawLineWithTag,
+      clientId,
       mood,
       activity,
       ts,
@@ -593,7 +602,62 @@ export function focusRoleInPool(roleId: string | null): RuntimePoolSnapshot {
   return emitPoolChanged()
 }
 
-export function notifyUserActivityOnRole(roleId: string, holdMs = 45_000): void {
+export function refreshRuntimePoolSnapshot(): RuntimePoolSnapshot {
+  return emitPoolChanged()
+}
+
+const pendingCareTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+export function schedulePendingCare(
+  roleId: string,
+  afterMinutes: number,
+  topic: string,
+): void {
+  const cleanTopic = topic.trim()
+  if (!cleanTopic || !Number.isFinite(afterMinutes) || afterMinutes <= 0) return
+  const clampedMin = Math.max(1, Math.min(1440, Math.round(afterMinutes)))
+  const existing = pendingCareTimers.get(roleId)
+  if (existing) clearTimeout(existing)
+
+  appendRoleLog(roleId, {
+    level: 'info',
+    scope: 'life',
+    message: `已挂起牵挂提醒（${clampedMin} 分钟后）：${cleanTopic}`,
+  })
+
+  const timer = setTimeout(() => {
+    pendingCareTimers.delete(roleId)
+    const slot = slots.get(roleId)
+    if (!slot || slot.disposed) return
+    void sendRoleSessionTurn({
+      roleId,
+      text: '',
+      systemPrompt: `【牵挂跟进】之前对方与你聊到「${cleanTopic}」，约定的时间已经到了。请以你一贯的口吻自然、简短地主动关心或提醒对方一两句话。`,
+    })
+  }, clampedMin * 60_000)
+  timer.unref?.()
+
+  pendingCareTimers.set(roleId, timer)
+}
+
+export function notifyUserActivityOnRole(
+  roleId: string,
+  holdMsOrKind: number | 'touch' = 45_000,
+): void {
+  const isTouch = holdMsOrKind === 'touch'
+  const holdMs = isTouch ? 20_000 : holdMsOrKind
+  if (isTouch) {
+    try {
+      appendLifeLog(roleId, {
+        kind: 'observation',
+        title: '桌宠互动',
+        content: '对方轻轻点触了桌宠形象。',
+        mood: getRoleState(roleId).mood,
+      })
+    } catch {
+      /* ignore */
+    }
+  }
   const slot = slots.get(roleId)
   if (!slot) return
   slot.busyUntil = Date.now() + holdMs
@@ -626,6 +690,10 @@ export async function initRoleRuntimePool(): Promise<RuntimePoolSnapshot> {
 }
 
 export function shutdownRoleRuntimePool(): void {
+  for (const timer of pendingCareTimers.values()) {
+    clearTimeout(timer)
+  }
+  pendingCareTimers.clear()
   for (const [roleId, slot] of slots.entries()) {
     slot.disposed = true
     clearSlotTimer(slot)

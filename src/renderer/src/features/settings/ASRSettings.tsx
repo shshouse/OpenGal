@@ -332,8 +332,8 @@ export function ASRSettings({ config, onSave }: ASRSettingsProps) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="agent">Agent：被唤醒才回应，围绕用户</SelectItem>
-                  <SelectItem value="life">Life：自主观察与行动，像住在这里</SelectItem>
+                  <SelectItem value="agent">安静陪伴：被唤醒或你开口时回应</SelectItem>
+                  <SelectItem value="life">自主生活：自主观察与行动，像住在这里</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">

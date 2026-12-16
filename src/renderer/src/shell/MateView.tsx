@@ -175,7 +175,6 @@ export default function MateView(): React.JSX.Element {
       await window.opengal.mate.setDrawerOpen(false).catch(() => {})
     }
     await window.opengal.mate.openStudio()
-    await window.opengal.mate.close()
   }
 
   async function toggleRunning(): Promise<void> {
@@ -216,7 +215,12 @@ export default function MateView(): React.JSX.Element {
   const onStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>): void => {
     const s = dragRef.current
     dragRef.current = null
-    if (s && !s.dragging && e.type === 'pointerup') playMotionGroup('click')
+    if (s && !s.dragging && e.type === 'pointerup') {
+      playMotionGroup('click')
+      if (activeId) {
+        void window.opengal.runtime?.notifyUserActivity?.(activeId, 'touch')
+      }
+    }
   }
 
   const roleLabel = activeRole?.displayName ?? activeRole?.name ?? '未选择角色'
@@ -305,7 +309,7 @@ export default function MateView(): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => void toggleMode()}
-                title="切换 Agent 与 Life 模式"
+                title="切换安静陪伴与自主生活"
                 className={cn(
                   'rounded-md border px-2 py-0.5 text-xs font-medium transition-colors',
                   currentMode === 'life'
@@ -313,7 +317,7 @@ export default function MateView(): React.JSX.Element {
                     : 'bg-secondary text-muted-foreground hover:text-foreground',
                 )}
               >
-                {currentMode === 'life' ? 'Life' : 'Agent'}
+                {currentMode === 'life' ? '自主生活' : '安静陪伴'}
               </button>
             ) : null}
 

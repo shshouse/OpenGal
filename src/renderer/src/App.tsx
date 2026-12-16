@@ -368,8 +368,6 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground">
-      <WindowControls />
-
       <NavRail
         view={view}
         onNavigate={setView}
@@ -424,7 +422,7 @@ export default function App(): React.JSX.Element {
                             : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
-                        Agent
+                        安静陪伴
                       </button>
                       <button
                         type="button"
@@ -436,7 +434,7 @@ export default function App(): React.JSX.Element {
                             : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
-                        Life
+                        自主生活
                       </button>
                     </div>
 
@@ -532,7 +530,7 @@ export default function App(): React.JSX.Element {
               <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
                 <p className="text-sm font-medium">还没有创建角色</p>
                 <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
-                  先从 mods 模组模板或空白设定创建一个独立角色，她就会出现在你的桌面与工作台中。
+                  先从本地已下载的角色卡或空白设定创建一个角色，她就会出现在你的桌面与工作台中。
                 </p>
                 <Button type="button" size="sm" onClick={() => setView('create')}>
                   <Plus className="size-4" />
@@ -640,6 +638,8 @@ export default function App(): React.JSX.Element {
           onSetOutfit={(roleId, outfitId) => void useRoleStore.getState().setOutfit(roleId, outfitId)}
         />
       ) : null}
+
+      <WindowControls />
     </div>
   )
 }

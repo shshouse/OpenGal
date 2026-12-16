@@ -13,6 +13,7 @@ export default defineConfig({
     },
   },
   test: {
+    pool: 'forks',
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     env: {

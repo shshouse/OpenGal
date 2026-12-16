@@ -18,9 +18,7 @@ async function handleCommand(
       window.opengal.automation.reply(id, false, undefined, 'text 不能为空')
       return
     }
-    // 与界面发送保持一致：先落用户消息、置为发送中，再触发管线
     const chat = useChatStore.getState()
-    chat.appendUser(text)
     chat.setSending(true)
     const activeId = useRoleStore.getState().activeId
     if (activeId && !isRoleRunning(useRoleRuntimeStore.getState().byId, activeId)) {

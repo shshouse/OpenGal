@@ -33,7 +33,10 @@ export function buildDirectorSystemPrompt(options: DirectorPromptOptions): strin
     ? `\n- 用户叫角色名字（${options.roleName}）=> action="speak"`
     : ''
   const rules = options.directSpeech
-    ? AGENT_RULES.replace('你不是角色，不创作任何对话内容。', '你直接以角色的身份说出这句话。')
+    ? AGENT_RULES.replace(
+        '你不写完整台词：用 beat.brief 告诉表达层这一拍想做什么；只有开启 directSpeech 时才写 line。',
+        '你直接以角色的身份在 line 中说出这一两句话。',
+      )
     : AGENT_RULES
   const directRule = options.directSpeech
     ? '\n\n【台词】action="speak" 时必须在 line 里给出她真正说出口的一两句话：口语、简短、符合人设；不要写旁白或动作描述。'

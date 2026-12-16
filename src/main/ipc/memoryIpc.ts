@@ -21,6 +21,7 @@ import {
   messageRowToChatMessage,
   saveChatMessages,
   replaceUnarchivedMessages,
+  clearRoleMessages,
   updateMessageTranslation,
   archiveMessagesRange,
   latestMessageId,
@@ -39,6 +40,7 @@ import {
 } from '@shared/app/schemas'
 import { externalizeRoleMessage } from '../services/infra/media'
 import { replayPendingRoleMemories } from '../services/runtime/roleMemoryExtractor'
+import { broadcastSessionEvent } from '../services/runtime/roleSession'
 import { handleValidated, handleValidatedWithEvent } from './validated'
 import { z } from 'zod'
 
@@ -91,6 +93,12 @@ export function registerMemoryIpc(): void {
       return true
     },
   )
+  handleValidated(IpcChannels.chatHistory.clear, [roleIdSchema], async (roleId) => {
+    await memoryDbReady()
+    clearRoleMessages(roleId)
+    broadcastSessionEvent({ type: 'history_compacted', roleId, archivedCount: 0 })
+    return true
+  })
   handleValidated(
     IpcChannels.chatHistory.setTranslation,
     [roleIdSchema, translationTargetSchema, z.string().min(1).max(20_000), z.string().max(32)],

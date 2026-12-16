@@ -26,8 +26,8 @@ export const changeOutfitTool = defineTool(
       '给当前角色换一套服装或形态。只在用户明确要求换装、或情节确实需要（出门换便服、睡前换睡衣）时调用，不要每轮都换。不填 outfit 会返回这个角色有哪些服装。',
     schema: changeOutfitSchema,
   },
-  async ({ outfit }) => {
-    const roleId = readConfig().activeRoleId
+  async ({ outfit }, ctx) => {
+    const roleId = ctx?.roleId || readConfig().activeRoleId
     if (!roleId) return '当前没有激活的角色，换不了服装。'
     const card = getRoleCard(roleId)
     const outfits = card?.outfitEntries ?? []

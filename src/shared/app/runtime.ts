@@ -26,6 +26,8 @@ export interface RuntimePoolSnapshot {
 export interface AutonomousSpeakPayload {
   roleId: string
   line: string
+  rawLine?: string
+  clientId?: string
   mood: string
   activity: string
   ts: number

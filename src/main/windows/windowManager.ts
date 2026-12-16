@@ -120,7 +120,6 @@ export class WindowManager {
       minHeight: 640,
       show: false,
       frame: false,
-      titleBarStyle: 'hidden',
       autoHideMenuBar: true,
       backgroundColor: '#0b0b12',
       icon: windowIcon,
