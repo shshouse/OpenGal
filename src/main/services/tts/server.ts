@@ -22,6 +22,7 @@ function effectiveTtsBaseURL(): string {
 
 export interface TTSServerStatus {
   running: boolean
+  starting?: boolean
   pid?: number
   message?: string
   port?: number
@@ -32,6 +33,8 @@ let childProcess: ChildProcess | null = null
 let lastLog = ''
 let reusedPort: number | null = null
 let activeProvider: 'gpt-sovits' | 'genie' | null = null
+let serverStarting = false
+let lastStderrWarnAt = 0
 
 function appendLog(line: string): void {
   const entry = `[${new Date().toISOString()}] ${line}\n`
@@ -74,9 +77,9 @@ export function getTTSServerStatus(): TTSServerStatus {
     return { running: true, port: reusedPort, message: '复用已有服务', provider: activeProvider ?? provider }
   }
   if (!childProcess || childProcess.exitCode !== null) {
-    return { running: false, port, message: lastLog.slice(-500), provider: activeProvider ?? provider }
+    return { running: false, starting: false, port, message: lastLog.slice(-500), provider: activeProvider ?? provider }
   }
-  return { running: true, pid: childProcess.pid, port, provider: activeProvider ?? provider }
+  return { running: true, starting: serverStarting, pid: childProcess.pid, port, provider: activeProvider ?? provider }
 }
 
 export function getTTSServerLog(): string {
@@ -187,14 +190,25 @@ async function launchServer(spec: ServerSpec): Promise<TTSServerStatus> {
     windowsHide: true
   })
   activeProvider = spec.provider
+  serverStarting = true
 
   childProcess.stdout?.on('data', (chunk: Buffer) => {
     appendLog(`[stdout] ${chunk.toString('utf-8').trimEnd()}`)
   })
   childProcess.stderr?.on('data', (chunk: Buffer) => {
-    appendLog(`[stderr] ${chunk.toString('utf-8').trimEnd()}`)
+    const text = chunk.toString('utf-8').trimEnd()
+    appendLog(`[stderr] ${text}`)
+    if (/ERROR:|Traceback|Exception:|FileNotFoundError|RuntimeError/i.test(text)) {
+      const now = Date.now()
+      if (now - lastStderrWarnAt > 2_000) {
+        lastStderrWarnAt = now
+        const headline = text.split(/\r?\n/).find((line) => /ERROR:|Exception:|Error:/i.test(line)) ?? text.slice(0, 180)
+        logBus.warn('tts-server', `${spec.label} 运行报错: ${headline.slice(0, 200)}`, text.slice(0, 1500))
+      }
+    }
   })
   childProcess.on('exit', (code, signal) => {
+    serverStarting = false
     appendLog(`Process exited code=${code} signal=${signal}`)
     if (code === 0 || signal === 'SIGTERM') {
       logBus.info('tts-server', `${spec.label} 进程退出 code=${code} signal=${signal}`)
@@ -203,24 +217,30 @@ async function launchServer(spec: ServerSpec): Promise<TTSServerStatus> {
     }
   })
   childProcess.on('error', (err) => {
+    serverStarting = false
     appendLog(`Process error: ${err.message}`)
     logBus.error('tts-server', `${spec.label} 进程错误: ${err.message}`)
   })
 
-  const deadline = Date.now() + spec.readyTimeoutMs
-  while (Date.now() < deadline) {
-    if (!childProcess || childProcess.exitCode !== null) {
-      throw new Error(`${spec.label} server exited early. Log tail:\n${lastLog.slice(-1000)}`)
+  try {
+    const deadline = Date.now() + spec.readyTimeoutMs
+    while (Date.now() < deadline) {
+      if (!childProcess || childProcess.exitCode !== null) {
+        throw new Error(`${spec.label} server exited early. Log tail:\n${lastLog.slice(-1000)}`)
+      }
+      if (await pingEndpoint(port, spec.pingPath, spec.pingTimeoutMs)) {
+        serverStarting = false
+        appendLog(`${spec.label} is ready`)
+        logBus.info('tts-server', `${spec.label} 服务就绪 port=${port} pid=${childProcess?.pid}`)
+        return getTTSServerStatus()
+      }
+      await new Promise((r) => setTimeout(r, 1000))
     }
-    if (await pingEndpoint(port, spec.pingPath, spec.pingTimeoutMs)) {
-      appendLog(`${spec.label} is ready`)
-      logBus.info('tts-server', `${spec.label} 服务就绪 port=${port} pid=${childProcess?.pid}`)
-      return getTTSServerStatus()
-    }
-    await new Promise((r) => setTimeout(r, 1000))
+    logBus.error('tts-server', `${spec.label} 服务在 ${spec.readyTimeoutMs / 1000} 秒内未就绪`, lastLog.slice(-2000))
+    throw new Error(`${spec.label} server did not become ready within ${spec.readyTimeoutMs / 1000} seconds`)
+  } finally {
+    serverStarting = false
   }
-  logBus.error('tts-server', `${spec.label} 服务在 ${spec.readyTimeoutMs / 1000} 秒内未就绪`, lastLog.slice(-2000))
-  throw new Error(`${spec.label} server did not become ready within ${spec.readyTimeoutMs / 1000} seconds`)
 }
 
 async function waitPortFree(port: number, timeoutMs = 5_000): Promise<void> {

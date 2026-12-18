@@ -122,11 +122,14 @@ export class GenieAdapter implements TTSAdapter {
   readonly provider = 'genie'
 
   private loadedRoles = new Map<string, Set<string>>()
+  private loadingRoles = new Map<string, Promise<void>>()
   private activeReferenceByRole = new Map<string, string>()
+  private synthQueueByBase = new Map<string, Promise<void>>()
   private stopping: Promise<unknown> = Promise.resolve()
 
   reset(): void {
     this.loadedRoles.clear()
+    this.loadingRoles.clear()
     this.activeReferenceByRole.clear()
   }
 
@@ -160,82 +163,124 @@ export class GenieAdapter implements TTSAdapter {
     }
   }
 
+  private async runSerialized<T>(baseURL: string, signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
+    const prev = this.synthQueueByBase.get(baseURL) ?? Promise.resolve()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = prev.then(() => gate, () => gate)
+    this.synthQueueByBase.set(baseURL, tail)
+    try {
+      await new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(signal.reason ?? new DOMException('aborted', 'AbortError'))
+          return
+        }
+        const onAbort = (): void => {
+          reject(signal?.reason ?? new DOMException('aborted', 'AbortError'))
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        prev.then(
+          () => {
+            signal?.removeEventListener('abort', onAbort)
+            resolve()
+          },
+          () => {
+            signal?.removeEventListener('abort', onAbort)
+            resolve()
+          },
+        )
+      })
+      signal?.throwIfAborted()
+      return await fn()
+    } finally {
+      release()
+      if (this.synthQueueByBase.get(baseURL) === tail) {
+        this.synthQueueByBase.delete(baseURL)
+      }
+    }
+  }
+
   async generateSpeech(req: TTSGenerateRequest): Promise<TTSGenerateResponse> {
-    await this.stopping
     req.signal?.throwIfAborted()
     const text = req.text.trim()
     if (!text) throw new Error('Empty TTS input')
 
     const settings = this.resolveSettings(req)
-    await this.ensureRoleLoaded(settings, req.signal)
-    req.signal?.throwIfAborted()
+    return this.runSerialized(settings.baseURL, req.signal, async () => {
+      await this.stopping
+      req.signal?.throwIfAborted()
+      await this.ensureRoleLoaded(settings, req.signal)
+      req.signal?.throwIfAborted()
 
-    // 中文音色模型走中文 G2P，先把会让它崩掉的字换掉；其他语种按原文送
-    const spoken = settings.outputLanguage === 'zh' ? sanitizeForG2P(text) : text
-    const body = {
-      role_name: settings.roleName,
-      text: spoken,
-      split_sentence: true,
-    }
-
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 120_000)
-    let stopRequested = false
-    const stopServer = (): void => {
-      if (stopRequested) return
-      stopRequested = true
-      this.stopping = fetch(`${settings.baseURL}/stop`, {
-        method: 'POST', signal: AbortSignal.timeout(2000),
-      }).then((res) => {
-        if (!res.ok) logBus.warn('tts', `Genie /stop 返回 HTTP ${res.status} baseURL=${settings.baseURL}`)
-      }).catch((err: Error) => {
-        logBus.warn('tts', `Genie /stop 失败: ${err.message} baseURL=${settings.baseURL}`)
-      })
-    }
-    req.signal?.addEventListener('abort', stopServer, { once: true })
-    controller.signal.addEventListener('abort', stopServer, { once: true })
-    try {
-      const refSeconds = wavDurationSeconds(settings.refAudioAbs)
-      let lastReason = ''
-      // Genie 是随机解码的零样本模型：同一句台词会有小概率整段退化成复读参考音频，
-      // 或直接吐空音频。重试一次基本能拿到正常结果，两次都不正常就放弃这段语音。
-      for (let attempt = 1; attempt <= SYNTH_ATTEMPTS; attempt++) {
-        req.signal?.throwIfAborted()
-        const res = await fetchReadable(
-          `${settings.baseURL}/tts`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal: req.signal ? AbortSignal.any([controller.signal, req.signal]) : controller.signal,
-          },
-          GENIE_ENDPOINT,
-        )
-        if (!res.ok) {
-          const errText = await res.text()
-          throw new Error(`TTS error ${res.status}: ${errText.slice(0, 500)}`)
-        }
-        const raw = Buffer.from(await res.arrayBuffer())
-        const check = inspectSynthesis(raw, spoken, refSeconds)
-        if (!check.bad) {
-          return {
-            audio: new Uint8Array(wrapPcmAsWav(raw)),
-            mimeType: 'audio/wav',
-          }
-        }
-        lastReason = check.reason
-        logBus.warn(
-          'tts',
-          `Genie 合成结果异常（第 ${attempt}/${SYNTH_ATTEMPTS} 次）：${check.reason}`,
-          `文本=${text.slice(0, 60)}`,
-        )
+      // 中文音色模型走中文 G2P，先把会让它崩掉的字换掉；其他语种按原文送
+      const spoken = settings.outputLanguage === 'zh' ? sanitizeForG2P(text) : text
+      const body = {
+        role_name: settings.roleName,
+        text: spoken,
+        split_sentence: true,
       }
-      throw new Error(`语音合成结果异常：${lastReason}；已跳过本段语音`)
-    } finally {
-      req.signal?.removeEventListener('abort', stopServer)
-      controller.signal.removeEventListener('abort', stopServer)
-      clearTimeout(timer)
-    }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 120_000)
+      let stopRequested = false
+      const stopServer = (): void => {
+        if (stopRequested) return
+        stopRequested = true
+        this.stopping = fetch(`${settings.baseURL}/stop`, {
+          method: 'POST', signal: AbortSignal.timeout(2000),
+        }).then((res) => {
+          if (!res.ok) logBus.warn('tts', `Genie /stop 返回 HTTP ${res.status} baseURL=${settings.baseURL}`)
+        }).catch((err: Error) => {
+          logBus.warn('tts', `Genie /stop 失败: ${err.message} baseURL=${settings.baseURL}`)
+        })
+      }
+      req.signal?.addEventListener('abort', stopServer, { once: true })
+      controller.signal.addEventListener('abort', stopServer, { once: true })
+      try {
+        const refSeconds = wavDurationSeconds(settings.refAudioAbs)
+        let lastReason = ''
+        // Genie 是随机解码的零样本模型：同一句台词会有小概率整段退化成复读参考音频，
+        // 或直接吐空音频。重试一次基本能拿到正常结果，两次都不正常就放弃这段语音。
+        for (let attempt = 1; attempt <= SYNTH_ATTEMPTS; attempt++) {
+          req.signal?.throwIfAborted()
+          const res = await fetchReadable(
+            `${settings.baseURL}/tts`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+              signal: req.signal ? AbortSignal.any([controller.signal, req.signal]) : controller.signal,
+            },
+            GENIE_ENDPOINT,
+          )
+          if (!res.ok) {
+            const errText = await res.text()
+            throw new Error(`TTS error ${res.status}: ${errText.slice(0, 500)}`)
+          }
+          const raw = Buffer.from(await res.arrayBuffer())
+          const check = inspectSynthesis(raw, spoken, refSeconds)
+          if (!check.bad) {
+            return {
+              audio: new Uint8Array(wrapPcmAsWav(raw)),
+              mimeType: 'audio/wav',
+            }
+          }
+          lastReason = check.reason
+          logBus.warn(
+            'tts',
+            `Genie 合成结果异常（第 ${attempt}/${SYNTH_ATTEMPTS} 次）：${check.reason}`,
+            `文本=${text.slice(0, 60)}`,
+          )
+        }
+        throw new Error(`语音合成结果异常：${lastReason}；已跳过本段语音`)
+      } finally {
+        req.signal?.removeEventListener('abort', stopServer)
+        controller.signal.removeEventListener('abort', stopServer)
+        clearTimeout(timer)
+      }
+    })
   }
 
   private resolveSettings(req: TTSGenerateRequest): ResolvedGenieSettings {
@@ -354,22 +399,34 @@ export class GenieAdapter implements TTSAdapter {
       ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
       : AbortSignal.timeout(30_000)
 
+    const loadKey = `${settings.baseURL}::${settings.roleName}`
     const wasAlreadyLoaded = loaded.has(settings.roleName)
     if (!wasAlreadyLoaded) {
-      const loadBody = {
-        role_name: settings.roleName,
-        onnx_model_dir: settings.onnxModelAbs,
-        language: settings.outputLanguage,
+      let inFlight = this.loadingRoles.get(loadKey)
+      if (!inFlight) {
+        const loadBody = {
+          role_name: settings.roleName,
+          onnx_model_dir: settings.onnxModelAbs,
+          language: settings.outputLanguage,
+        }
+        inFlight = (async () => {
+          const loadRes = await fetchReadable(
+            `${settings.baseURL}/load_role`,
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loadBody), signal: setupSignal },
+            GENIE_ENDPOINT,
+          )
+          if (!loadRes.ok) {
+            throw new Error(`load_role failed (${loadRes.status}): ${await loadRes.text()}`)
+          }
+          loaded.add(settings.roleName)
+        })().finally(() => {
+          if (this.loadingRoles.get(loadKey) === inFlight) {
+            this.loadingRoles.delete(loadKey)
+          }
+        })
+        this.loadingRoles.set(loadKey, inFlight)
       }
-      const loadRes = await fetchReadable(
-        `${settings.baseURL}/load_role`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loadBody), signal: setupSignal },
-        GENIE_ENDPOINT,
-      )
-      if (!loadRes.ok) {
-        throw new Error(`load_role failed (${loadRes.status}): ${await loadRes.text()}`)
-      }
-      loaded.add(settings.roleName)
+      await inFlight
     }
 
     const refSlotKey = `${settings.baseURL}::${settings.roleName}`

@@ -84,9 +84,11 @@ export const useRoleStore = create<RoleState>((set, get) => ({
     if (id === get().activeId) return
     interruptBusyTurn()
     applyActiveRole(card, set)
-    await window.opengal.config.set({ activeRoleId: id })
-    void window.opengal.tts.reset()
-    void window.opengal.boot.recheckTts()
+    if (window.opengal.runtime?.focus) {
+      await window.opengal.runtime.focus(id).catch(() => {})
+    } else {
+      await window.opengal.config.set({ activeRoleId: id })
+    }
   },
 
   getActive: () => {

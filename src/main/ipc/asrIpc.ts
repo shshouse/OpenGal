@@ -14,6 +14,17 @@ function broadcastAsrEvent(channel: string, ...args: unknown[]): void {
   }
 }
 
+function sendAsrEventToOwner(channel: string, ...args: unknown[]): void {
+  const targetId = ownerSenderId ?? (activeSubscribers.values().next().value as number | undefined)
+  if (targetId === undefined) return
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win.webContents.id === targetId) {
+      win.webContents.send(channel, ...args)
+      return
+    }
+  }
+}
+
 function releaseSubscriber(sender: WebContents): void {
   const id = sender.id
   activeSubscribers.delete(id)
@@ -46,7 +57,12 @@ export function registerAsrIpc(): void {
       broadcastAsrEvent(IpcChannels.asr.speechStart)
     })
     getEngine().setResultCallback((text, partial) => {
-      broadcastAsrEvent(partial ? IpcChannels.asr.partial : IpcChannels.asr.final, text)
+      if (partial) {
+        broadcastAsrEvent(IpcChannels.asr.partial, text)
+      } else {
+        // 最终识别结果只投递给主采集窗口，避免多窗口同开时各自重复触发 session.send 互相中断
+        sendAsrEventToOwner(IpcChannels.asr.final, text)
+      }
     })
 
     if (!isFirstSubscriber && getEngine().isRunning()) {

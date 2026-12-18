@@ -20,8 +20,11 @@ export function registerConfigIpc(windows: WindowManager): void {
   ipcMain.handle(IpcChannels.config.get, () => wrap<AppConfig>(() => readConfig()))
 
   handleValidated(IpcChannels.config.set, [configPatchSchema], (patch) => {
+    const prevActiveRoleId = readConfig().activeRoleId
     const next = writeConfig(patch as Partial<AppConfig>)
-    if (patch.activeRoleId !== undefined) void warmupTTS()
+    if (patch.activeRoleId !== undefined && patch.activeRoleId !== prevActiveRoleId) {
+      void warmupTTS()
+    }
     const excludeSelf = patch.screen?.excludeSelf
     if (typeof excludeSelf === 'boolean') windows.setSelfExclusion(excludeSelf)
     const watch = patch.screen?.watch

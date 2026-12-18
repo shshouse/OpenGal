@@ -141,10 +141,16 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
     try {
       const statusResult = await window.opengal.tts.serverStatus()
       const pidAlive = statusResult.success && statusResult.data?.running === true
+      const isStarting = statusResult.success && statusResult.data?.starting === true
       setServerPort(statusResult.success ? statusResult.data?.port ?? null : null)
       if (!pidAlive) {
         setHealth('stopped')
         setHealthDetail(null)
+        return
+      }
+      if (isStarting) {
+        setHealth('starting')
+        setHealthDetail('服务启动中...')
         return
       }
       const pingResult = await window.opengal.tts.ping()
@@ -248,7 +254,17 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
   async function handleTest(): Promise<void> {
     setStatus('正在合成...')
     try {
-      const result = await window.opengal.tts.speak({ text: 'Hello! This is a test.' })
+      const roleLang =
+        (activeRole?.language || form.referenceLanguage || 'zh').toLowerCase().split(/[-_]/)[0] || 'zh'
+      const sampleByLang: Record<string, string> = {
+        zh: '你好，这是一段语音测试。',
+        yue: '你好，这是一段语音测试。',
+        ja: 'こんにちは、音声のテストです。',
+        ko: '안녕하세요, 음성 테스트입니다.',
+        en: 'Hello! This is a voice test.',
+      }
+      const testText = sampleByLang[roleLang] ?? '你好，这是一段语音测试。'
+      const result = await window.opengal.tts.speak({ text: testText })
       if (!result.success || !result.data) {
         throw new Error(result.error || 'TTS failed')
       }

@@ -368,16 +368,25 @@ const api = {
     open: () => mateControl('open'),
     close: () => mateControl('close'),
     isOpen: () => invoke<boolean>(IpcChannels.mate.isOpen),
-    onStatus: (listener: (status: { open: boolean }) => void) => {
-      const handler = (_: unknown, status: { open: boolean }) => listener(status)
+    onStatus: (listener: (status: { open: boolean; locked?: boolean }) => void) => {
+      const handler = (_: unknown, status: { open: boolean; locked?: boolean }) => listener(status)
       ipcRenderer.on(IpcChannels.mate.status, handler)
       return () => ipcRenderer.off(IpcChannels.mate.status, handler)
     },
     dragStart: () => mateControl('dragStart'),
     dragMove: () => mateControl('dragMove'),
+    dragEnd: () => mateControl('dragEnd'),
     setIgnoreMouse: (ignore: boolean) => ipcRenderer.send(IpcChannels.mate.setIgnoreMouse, ignore),
     setDrawerOpen: (open: boolean) =>
       invoke<{ open: boolean }>(IpcChannels.mate.setDrawerOpen, open),
+    resizeByWheel: (deltaY: number) =>
+      invoke<{ width: number; height: number; scale: number } | null>(
+        IpcChannels.mate.resizeByWheel,
+        deltaY,
+      ),
+    setLocked: (locked: boolean) =>
+      invoke<{ locked: boolean }>(IpcChannels.mate.setLocked, locked),
+    getLocked: () => invoke<boolean>(IpcChannels.mate.getLocked),
     openStudio: () => invoke<boolean>(IpcChannels.mate.openStudio),
     setBubble: (text: string) => mateSync({ type: 'bubble', text }),
     emitPerformance: (payload: { emotion?: string; motion?: string; roleId?: string; speaking?: boolean }) =>
@@ -420,15 +429,15 @@ const api = {
     ping: () => invoke<{ ok: boolean; message?: string }>(IpcChannels.tts.ping),
     reset: () => invoke(IpcChannels.tts.reset),
     serverStart: () =>
-      invoke<{ running: boolean; pid?: number; port?: number; message?: string }>(
+      invoke<{ running: boolean; starting?: boolean; pid?: number; port?: number; message?: string }>(
         IpcChannels.tts.serverStart
       ),
     serverStop: () =>
-      invoke<{ running: boolean; pid?: number; port?: number; message?: string }>(
+      invoke<{ running: boolean; starting?: boolean; pid?: number; port?: number; message?: string }>(
         IpcChannels.tts.serverStop
       ),
     serverStatus: () =>
-      invoke<{ running: boolean; pid?: number; port?: number; message?: string }>(
+      invoke<{ running: boolean; starting?: boolean; pid?: number; port?: number; message?: string }>(
         IpcChannels.tts.serverStatus
       ),
     serverLog: () => invoke<string>(IpcChannels.tts.serverLog)

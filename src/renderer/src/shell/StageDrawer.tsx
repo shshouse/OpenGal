@@ -43,7 +43,7 @@ export function StageDrawer({
   onToggleLifePaused,
   onSetOutfit,
 }: Props): React.JSX.Element {
-  const activeLabel = activeCard?.displayName ?? activeCard?.name ?? '角色舞台'
+  const activeLabel = activeCard?.displayName ?? activeCard?.name ?? '角色立绘'
 
   return (
     <aside
@@ -54,15 +54,15 @@ export function StageDrawer({
         <button
           type="button"
           onClick={onClose}
-          title="收起角色舞台"
-          aria-label="收起角色舞台"
+          title="收起角色立绘"
+          aria-label="收起角色立绘"
           style={NO_DRAG}
           className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <PanelRightClose className="size-4" />
         </button>
         <div className="flex h-full min-w-0 flex-1 items-center" style={DRAG}>
-          <span className="truncate text-xs font-medium text-muted-foreground">角色舞台</span>
+          <span className="truncate text-xs font-medium text-muted-foreground">角色立绘</span>
         </div>
       </div>
 

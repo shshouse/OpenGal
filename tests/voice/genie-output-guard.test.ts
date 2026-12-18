@@ -142,4 +142,32 @@ describe('Genie 合成结果校验', () => {
     await adapter.generateSpeech({ text: '嗯，我知道了。', globalConfig: config(), card: null })
     expect(JSON.parse(state.lastTtsBody).text).toBe('恩，我知道了。')
   })
+
+  it('同一地址的并发合成请求严格串行执行，不会撞坏单线程 Genie 服务', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    const origFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: string) => {
+      if (input.endsWith('/load_role') || input.endsWith('/set_reference_audio') || input.endsWith('/stop')) {
+        return new Response('{}', { status: 200 })
+      }
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise((r) => setTimeout(r, 25))
+      inFlight -= 1
+      return new Response(new Uint8Array(pcmOfSeconds(1.2)), { status: 200 })
+    })
+    try {
+      const adapter = new GenieAdapter()
+      const [a, b] = await Promise.all([
+        adapter.generateSpeech({ text: '第一句测试台词。', globalConfig: config(), card: null }),
+        adapter.generateSpeech({ text: '第二句测试台词。', globalConfig: config(), card: null }),
+      ])
+      expect(maxInFlight).toBe(1)
+      expect(a.audio.byteLength).toBeGreaterThan(44)
+      expect(b.audio.byteLength).toBeGreaterThan(44)
+    } finally {
+      vi.stubGlobal('fetch', origFetch)
+    }
+  })
 })

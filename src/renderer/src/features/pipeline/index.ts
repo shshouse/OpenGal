@@ -54,7 +54,7 @@ export interface PipelineHandle {
   abort: () => void
 }
 
-/** 主窗口未开启桌宠自动播报时，直接把表情/动作同步给可选展开的右侧舞台，0 语音合成开销 */
+/** 主窗口未开启桌宠自动播报时，直接把表情/动作同步给可选展开的右侧立绘面板，0 语音合成开销 */
 function startSilentVisualBridge(): () => void {
   return pipelineBus.on('llm:dialog', (msg) => {
     pipelineBus.emit('tts:output', {

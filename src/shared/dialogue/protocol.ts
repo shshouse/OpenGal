@@ -172,7 +172,10 @@ export class SpeechStreamParser {
       const sentence = firstIndexMatch(window, SENTENCE_END_RE)
       const comma = firstIndexMatch(window, COMMA_RE)
       let cut = sentence >= 0 ? sentence + 1 : -1
-      if (comma >= 3 && (cut < 0 || comma + 1 < cut)) cut = comma + 1
+      // 首段遇到逗号时跳过过短称呼（如「ドクター、」「Vedal，」），避免把孤立称呼或纯拉丁词单独喂给 TTS 诱发复读参考音
+      if (comma >= 6 && (cut < 0 || comma + 1 < cut) && !/^[A-Za-z0-9\s.'_-]+$/.test(window.slice(0, comma))) {
+        cut = comma + 1
+      }
       if (cut > 0) return cut
       if (text.length >= max) return max
       return force || final ? text.length : 0
@@ -360,4 +363,29 @@ export function parsePerformance(raw: string): ParsedPerformance {
       motion: item.action,
     })),
   }
+}
+
+/**
+ * 离线整段语音合成切片：仅按情绪切换切段，合并同一情绪下的连续句子，
+ * 避免流式首段 12 字切分把完整气泡剁成「Vedal，」「ドクター、」等极短碎片送给 TTS。
+ */
+export function groupSpeechSegmentsByEmotion(
+  raw: string,
+  fallbackEmotion?: string,
+): PerformanceSegment[] {
+  const parsed = parsePerformance(raw)
+  const merged: PerformanceSegment[] = []
+  for (const seg of parsed.segments) {
+    const text = seg.text.trim()
+    if (!text) continue
+    const emotion = seg.emotion || fallbackEmotion || 'neutral'
+    const prev = merged[merged.length - 1]
+    if (prev && prev.emotion === emotion && prev.text.length + text.length <= 180) {
+      const needsSpace = /[A-Za-z0-9]$/.test(prev.text) && /^[A-Za-z0-9]/.test(text)
+      prev.text = needsSpace ? `${prev.text} ${text}` : `${prev.text}${text}`
+    } else {
+      merged.push({ text, emotion })
+    }
+  }
+  return merged
 }

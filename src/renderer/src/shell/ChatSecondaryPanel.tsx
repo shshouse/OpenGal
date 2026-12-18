@@ -4,8 +4,10 @@ import type { ChatMessage, RoleCardEntry } from '@shared/types'
 import type { RoleRunningMap } from '@shared/role/runtime'
 import { RoleAvatar } from '@/features/role/RoleAvatar'
 import { Input } from '@/components/ui/input'
+import { resolveRoleAvatarSrc } from '@/lib/avatar'
 import { cn } from '@/lib/utils'
 import { useChatStore } from '@/features/chat/chatStore'
+import { useSubtitleStore } from '@/features/speech/subtitles'
 import {
   formatPreviewTime,
   previewFromMessages,
@@ -19,6 +21,7 @@ interface Props {
   creating: boolean
   runningById: RoleRunningMap
   activeAvatarUrl?: string | null
+  avatarByRole?: Record<string, string>
   activeActivity?: string
   onSelectRole: (roleId: string) => void
   onCreateRole: () => void
@@ -35,6 +38,7 @@ export function ChatSecondaryPanel({
   creating,
   runningById,
   activeAvatarUrl,
+  avatarByRole,
   activeActivity,
   onSelectRole,
   onCreateRole,
@@ -45,6 +49,7 @@ export function ChatSecondaryPanel({
   const sessions = useChatStore((s) => s.sessions)
   const messages = useChatStore((s) => s.messages)
   const sessionId = useChatStore((s) => s.sessionId)
+  const subtitleMode = useSubtitleStore((s) => s.preferences.mode)
   const roleIds = roles.map((r) => r.id).join('|')
 
   React.useEffect(() => {
@@ -76,13 +81,14 @@ export function ChatSecondaryPanel({
 
   const previews = React.useMemo(() => {
     const result: Record<string, SessionPreview> = {}
+    const preferTranslation = subtitleMode === 'translated'
     for (const role of roles) {
       const source = role.id === sessionId ? messages : (sessions[role.id]?.messages ?? [])
-      const preview = previewFromMessages(source as ChatMessage[])
+      const preview = previewFromMessages(source as ChatMessage[], { preferTranslation })
       result[role.id] = preview.text ? preview : (summaries[role.id] ?? preview)
     }
     return result
-  }, [roles, sessions, messages, sessionId, summaries])
+  }, [roles, sessions, messages, sessionId, summaries, subtitleMode])
 
   const ordered = React.useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -152,8 +158,10 @@ export function ChatSecondaryPanel({
               const running = runningById[role.id] === true
               const selected = !creating && role.id === activeId
               const preview = previews[role.id]
-              const src =
-                role.spriteFrames?.idle ?? (role.id === activeId ? activeAvatarUrl : null) ?? null
+              const src = resolveRoleAvatarSrc(
+                role,
+                avatarByRole?.[role.id] ?? (role.id === activeId ? activeAvatarUrl : null),
+              )
               const fallbackText = running
                 ? (role.id === activeId && activeActivity) ||
                   role.summary?.currentActivity ||

@@ -29,7 +29,7 @@ import { isSpeaking, stopDialogPlayback } from '@/features/speech/uiHandlers'
 import { maybeGreet, useStartupStore } from '@/shell/startupStore'
 import { useUIStateStore } from '@/shell/uiStateStore'
 import { bindWorkshopUpdates } from '@/features/workshop/workshopStore'
-import { cropImageHead } from '@/lib/avatar'
+import { cropImageHead, resolveRoleAvatarSrc, resolveRolePortraitSource } from '@/lib/avatar'
 import { cn } from '@/lib/utils'
 
 const MarketPage = React.lazy(() =>
@@ -46,6 +46,7 @@ export default function App(): React.JSX.Element {
   const [config, setConfig] = React.useState<AppConfig | null>(null)
   const [model, setModel] = React.useState<Live2DModelConfig | null>(null)
   const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null)
+  const [avatarCacheByRole, setAvatarCacheByRole] = React.useState<Record<string, string>>({})
   const [workshopPreviewUrl, setWorkshopPreviewUrl] = React.useState<string | null>(null)
   const [view, setView] = React.useState<AppViewName>('chat')
   const [roleTab, setRoleTab] = React.useState('status')
@@ -108,8 +109,8 @@ export default function App(): React.JSX.Element {
 
   React.useEffect(
     () =>
-      window.opengal.role?.onOutfitChanged?.((change) => {
-        void useRoleStore.getState().setOutfit(change.roleId, change.outfitId)
+      window.opengal.role?.onOutfitChanged?.(() => {
+        void useRoleStore.getState().loadRoles()
       }) ?? (() => {}),
     [],
   )
@@ -159,7 +160,7 @@ export default function App(): React.JSX.Element {
 
   React.useEffect(() => {
     if (!stageVisible || !config?.showLive2D) {
-      useStartupStore.getState().reportLive2d('skipped', '舞台未展开')
+      useStartupStore.getState().reportLive2d('skipped', '立绘面板未展开')
     }
   }, [stageVisible, config?.showLive2D])
 
@@ -239,25 +240,55 @@ export default function App(): React.JSX.Element {
     setAvatarCaptureRequest((value) => value + 1)
   }, [])
 
-  const spriteIdleUrl = activeCard?.spriteFrames?.idle ?? null
+  const portraitSource = React.useMemo(() => resolveRolePortraitSource(activeCard), [activeCard])
+  const cachedActiveAvatar = activeCard ? (avatarCacheByRole[activeCard.id] ?? null) : null
   React.useEffect(() => {
     setAvatarSource(null)
   }, [activeId])
   React.useEffect(() => {
-    if (!spriteIdleUrl) {
+    if (!activeCard) {
       setAvatarUrl(null)
       return
     }
+    if (!portraitSource) {
+      setAvatarUrl(cachedActiveAvatar)
+      return
+    }
     let cancelled = false
-    setAvatarUrl(activeCard?.performance.avatar ? spriteIdleUrl : null)
-    if (activeCard?.performance.avatar) return () => { cancelled = true }
-    void cropImageHead(spriteIdleUrl).then((cropped) => {
-      if (!cancelled && cropped) setAvatarUrl(cropped)
+    setAvatarUrl(portraitSource.url)
+    if (!portraitSource.needsHeadCrop) return () => { cancelled = true }
+    void cropImageHead(portraitSource.url).then((cropped) => {
+      if (!cancelled && cropped) {
+        setAvatarUrl(cropped)
+        setAvatarCacheByRole((prev) =>
+          prev[activeCard.id] === cropped ? prev : { ...prev, [activeCard.id]: cropped },
+        )
+      }
     })
     return () => {
       cancelled = true
     }
-  }, [activeCard?.performance.avatar, spriteIdleUrl])
+  }, [activeCard, cachedActiveAvatar, portraitSource])
+
+  // 为侧栏里的整图/差分立绘角色预裁头像，确保切换前也能直接展示头部肖像而非首字占位
+  React.useEffect(() => {
+    let cancelled = false
+    for (const role of roles) {
+      const source = resolveRolePortraitSource(role)
+      if (!source || !source.needsHeadCrop) continue
+      if (avatarCacheByRole[role.id]) continue
+      void cropImageHead(source.url).then((cropped) => {
+        if (!cancelled && cropped) {
+          setAvatarCacheByRole((prev) =>
+            prev[role.id] === cropped ? prev : { ...prev, [role.id]: cropped },
+          )
+        }
+      })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [avatarCacheByRole, roles])
 
   const saveConfig = React.useCallback(async (patch: Partial<AppConfig>): Promise<void> => {
     const res = await window.opengal.config.set(patch)
@@ -297,7 +328,7 @@ export default function App(): React.JSX.Element {
           }
         })
         .catch(() => {
-          // 舞台拖拽保存失败时维持当前显示坐标
+          // 立绘拖拽保存失败时维持当前显示坐标
         })
     },
     [activeCard, loadRoles, model],
@@ -326,9 +357,6 @@ export default function App(): React.JSX.Element {
 
   async function switchActiveRole(roleId: string): Promise<void> {
     await useRoleStore.getState().setActive(roleId)
-    await window.opengal.runtime?.focus?.(roleId)?.catch(() => {
-      // focus 失败不阻塞前端切会话
-    })
     void useChatStore.getState().reloadSession(roleId)
   }
 
@@ -364,7 +392,7 @@ export default function App(): React.JSX.Element {
   const resolvedAvatarUrl =
     avatarSource && activeCard && avatarSource.roleId === activeCard.id
       ? avatarSource.url
-      : avatarUrl
+      : resolveRoleAvatarSrc(activeCard, avatarUrl ?? cachedActiveAvatar)
 
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground">
@@ -384,6 +412,7 @@ export default function App(): React.JSX.Element {
         activeRoleId={activeId}
         runningById={runningById}
         activeAvatarUrl={resolvedAvatarUrl}
+        avatarByRole={avatarCacheByRole}
         activeActivity={liveActivity}
         roleTab={roleTab}
         settingsTab={settingsTab}
@@ -481,8 +510,8 @@ export default function App(): React.JSX.Element {
                       variant="ghost"
                       size="sm"
                       onClick={toggleStage}
-                      title={stageOpen ? '收起角色舞台' : '展开角色舞台'}
-                      aria-label={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+                      title={stageOpen ? '收起角色立绘' : '展开角色立绘'}
+                      aria-label={stageOpen ? '收起角色立绘' : '展开角色立绘'}
                       className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                     >
                       {stageOpen ? (
@@ -490,7 +519,7 @@ export default function App(): React.JSX.Element {
                       ) : (
                         <PanelRightOpen className="size-3.5" />
                       )}
-                      舞台
+                      立绘
                     </Button>
                   </>
                 }
@@ -510,7 +539,7 @@ export default function App(): React.JSX.Element {
                   avatarUrl={
                     activeCard.performance.avatar && avatarSource?.roleId === activeCard.id
                       ? avatarSource.url
-                      : avatarUrl
+                      : resolvedAvatarUrl
                   }
                   avatarRegion={activeCard.performance.avatar}
                   roleColor={activeCard.color}
@@ -624,7 +653,12 @@ export default function App(): React.JSX.Element {
           avatarCaptureRequest={avatarCaptureRequest}
           onClose={toggleStage}
           onTransformChange={handleStageTransformChange}
-          onSnapshot={setAvatarUrl}
+          onSnapshot={(dataUrl) => {
+            setAvatarUrl(dataUrl)
+            if (activeCard) {
+              setAvatarCacheByRole((prev) => ({ ...prev, [activeCard.id]: dataUrl }))
+            }
+          }}
           onCapture={(url) => {
             if (activeCard) setAvatarSource({ roleId: activeCard.id, url })
           }}

@@ -43,41 +43,69 @@ export async function pingTTS(): Promise<{ ok: boolean; message?: string }> {
 
 export function resetTTSState(): void {
   resetAllTTSAdapters()
+  warmedKeys.clear()
   logBus.info('tts', '已重置所有 TTS 适配器状态')
 }
 
 const WARMUP_TEXT: Record<string, string> = { zh: '你好', ja: 'こんにちは', en: 'Hello', ko: '안녕하세요' }
+const warmedKeys = new Set<string>()
+interface ActiveWarmup {
+  key: string
+  controller: AbortController
+  promise: Promise<boolean>
+}
+let activeWarmup: ActiveWarmup | null = null
 
-// Genie 冷启动首句要背上模型加载(~7s)+首次推理(~3s)，服务就绪/切角色时用短句烧掉
+function clearActiveWarmupIfMatch(controller: AbortController): void {
+  if (activeWarmup?.controller === controller) {
+    activeWarmup = null
+  }
+}
+
+// Genie 冷启动首句要背上模型加载(~7s)+首次推理(~3s)，服务就绪/切角色时用短句烧掉；
+// 并发触发或已预热过同一角色时自动去重，避免切角色瞬间把多个 /load_role 与 /tts 撞成竞态。
 export async function warmupTTS(): Promise<boolean> {
   const config = readConfig().tts
   if (!config.enabled) return false
   const card = resolveActiveCard(undefined)
   const provider = config.provider
   if (provider !== 'genie') return false
+  const key = `${provider}::${card?.id ?? '_global'}::${config.baseURL}`
+  if (warmedKeys.has(key)) return true
+  if (activeWarmup) {
+    if (activeWarmup.key === key) return activeWarmup.promise
+    activeWarmup.controller.abort()
+    activeWarmup = null
+  }
   const adapter = chooseTTSAdapter(provider)
   const lang = card?.language?.split('-')[0] ?? config.referenceLanguage ?? 'zh'
   const controller = new AbortController()
   speechRequests.add(controller)
-  try {
-    await adapter.generateSpeech({
-      text: WARMUP_TEXT[lang] ?? '你好',
-      globalConfig: config,
-      card,
-      signal: controller.signal,
-    })
-    logBus.info('tts', `Genie 预热完成，首句延迟已消除 provider=${provider}`)
-    return true
-  } catch (err) {
-    if (controller.signal.aborted) {
-      logBus.info('tts', 'Genie 预热已取消')
+  const promise = (async (): Promise<boolean> => {
+    try {
+      await adapter.generateSpeech({
+        text: WARMUP_TEXT[lang] ?? '你好',
+        globalConfig: config,
+        card,
+        signal: controller.signal,
+      })
+      warmedKeys.add(key)
+      logBus.info('tts', `Genie 预热完成，首句延迟已消除 provider=${provider}`)
+      return true
+    } catch (err) {
+      if (controller.signal.aborted) {
+        logBus.info('tts', 'Genie 预热已取消')
+        return false
+      }
+      logBus.warn('tts', `Genie 预热失败（不影响后续使用）: ${getErrorMessage(err)}`)
       return false
+    } finally {
+      speechRequests.delete(controller)
+      clearActiveWarmupIfMatch(controller)
     }
-    logBus.warn('tts', `Genie 预热失败（不影响后续使用）: ${getErrorMessage(err)}`)
-    return false
-  } finally {
-    speechRequests.delete(controller)
-  }
+  })()
+  activeWarmup = { key, controller, promise }
+  return promise
 }
 
 let autoStartBusy = false

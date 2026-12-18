@@ -30,6 +30,15 @@ function mainWindowBounds(saved?: WindowState): BrowserWindowConstructorOptions 
 const STAGE_BASE_WIDTH = 380
 const STAGE_DRAWER_WIDTH = 340
 const STAGE_BASE_HEIGHT = 520
+const STAGE_MIN_WIDTH = 220
+const STAGE_MAX_WIDTH = 760
+const STAGE_MIN_HEIGHT = 300
+const STAGE_MAX_HEIGHT = 1200
+const STAGE_ASPECT_RATIO = STAGE_BASE_WIDTH / STAGE_BASE_HEIGHT
+
+function snapEven(value: number): number {
+  return Math.max(2, Math.round(value / 2) * 2)
+}
 
 function mateWindowBounds(saved?: MateState): BrowserWindowConstructorOptions {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
@@ -43,8 +52,12 @@ function mateWindowBounds(saved?: MateState): BrowserWindowConstructorOptions {
   return {
     x: saved.x,
     y: saved.y,
-    width: Number.isFinite(saved.width) ? Math.max(280, Math.min(saved.width, 1200)) : STAGE_BASE_WIDTH,
-    height: Number.isFinite(saved.height) ? Math.max(360, Math.min(saved.height, 1600)) : STAGE_BASE_HEIGHT,
+    width: Number.isFinite(saved.width)
+      ? snapEven(Math.max(STAGE_MIN_WIDTH, Math.min(saved.width, STAGE_MAX_WIDTH)))
+      : STAGE_BASE_WIDTH,
+    height: Number.isFinite(saved.height)
+      ? snapEven(Math.max(STAGE_MIN_HEIGHT, Math.min(saved.height, STAGE_MAX_HEIGHT)))
+      : STAGE_BASE_HEIGHT,
   }
 }
 
@@ -73,9 +86,12 @@ interface WindowDeps {
 export class WindowManager {
   private main: BrowserWindow | null = null
   private mate: BrowserWindow | null = null
+  private tray: Tray | null = null
+  private trayOnQuit: (() => void) | null = null
   private mateDragCursor: { x: number; y: number } | null = null
-  private mateDragPos: number[] | null = null
+  private mateDragBounds: { x: number; y: number; width: number; height: number } | null = null
   private mateDrawerOpen = false
+  private mateLocked = false
   private mateCollapsedWidth = STAGE_BASE_WIDTH
   private excludeSelf = true
 
@@ -154,17 +170,54 @@ export class WindowManager {
     return this.main
   }
 
-  createTray(onQuit: () => void): Tray {
-    const tray = new Tray(windowIcon)
-    tray.setToolTip('OpenGal')
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: '召唤桌面舞台', click: () => this.openMateWindow() },
+  private refreshTrayMenu(): void {
+    if (!this.tray || !this.trayOnQuit) return
+    const onQuit = this.trayOnQuit
+    this.tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '打开桌面模式', click: () => this.openMateWindow() },
+      {
+        label: this.mateLocked ? '解锁桌面模式' : '锁定桌面模式',
+        click: () => this.setMateLocked(!this.mateLocked),
+      },
       { label: '打开工作台', click: () => this.createMainWindow() },
       { type: 'separator' },
       { label: '退出', click: onQuit }
     ]))
+  }
+
+  createTray(onQuit: () => void): Tray {
+    const tray = new Tray(windowIcon)
+    this.tray = tray
+    this.trayOnQuit = onQuit
+    this.mateLocked = Boolean(getUIState().mate?.locked)
+    tray.setToolTip('OpenGal')
+    this.refreshTrayMenu()
     tray.on('click', () => this.createMainWindow())
     return tray
+  }
+
+  getMateLocked(): boolean {
+    return this.mateLocked
+  }
+
+  setMateLocked(locked: boolean): { locked: boolean } {
+    this.mateLocked = locked
+    if (locked) {
+      this.mateDragCursor = null
+      this.mateDragBounds = null
+    }
+    setUIState({ mate: { locked } })
+    if (this.mate && !this.mate.isDestroyed()) {
+      this.mate.setResizable?.(!locked)
+      if (locked && !this.mateDrawerOpen) {
+        this.mate.setIgnoreMouseEvents?.(true, { forward: true })
+      } else if (!locked) {
+        this.mate.setIgnoreMouseEvents?.(false)
+      }
+    }
+    this.refreshTrayMenu()
+    this.broadcastMateStatus(this.isMateOpen())
+    return { locked: this.mateLocked }
   }
 
   setMateIgnoreMouse(ignore: boolean): void {
@@ -173,6 +226,64 @@ export class WindowManager {
       this.mate.setIgnoreMouseEvents(true, { forward: true })
     } else {
       this.mate.setIgnoreMouseEvents(false)
+    }
+  }
+
+  /** 滚轮按比例缩放桌宠窗口，锚定在立绘底部居中并对齐偶数 DIP，避免高分屏漂移与裁切 */
+  resizeMateByWheel(deltaY: number): { width: number; height: number; scale: number } | null {
+    if (!this.mate || this.mate.isDestroyed() || this.mateLocked) return null
+    if (!Number.isFinite(deltaY) || deltaY === 0) return null
+
+    const bounds = this.mate.getBounds()
+    const drawerWidth = this.mateDrawerOpen ? STAGE_DRAWER_WIDTH : 0
+    const currentStageWidth = Math.max(STAGE_MIN_WIDTH, bounds.width - drawerWidth)
+    const display = screen.getDisplayNearestPoint({
+      x: bounds.x + Math.round(bounds.width / 2),
+      y: bounds.y + Math.round(bounds.height / 2),
+    }).workArea
+
+    const factor = deltaY > 0 ? 0.93 : 1.07
+    const maxStageWidth = Math.min(
+      STAGE_MAX_WIDTH,
+      Math.max(STAGE_MIN_WIDTH, display.width - drawerWidth - 24),
+      Math.floor((display.height - 24) * STAGE_ASPECT_RATIO),
+    )
+    const nextStageWidth = snapEven(
+      Math.max(STAGE_MIN_WIDTH, Math.min(maxStageWidth, currentStageWidth * factor)),
+    )
+    const nextHeight = snapEven(
+      Math.max(
+        STAGE_MIN_HEIGHT,
+        Math.min(display.height - 24, nextStageWidth / STAGE_ASPECT_RATIO),
+      ),
+    )
+    const nextTotalWidth = snapEven(nextStageWidth + drawerWidth)
+
+    // 锚定在立绘底部中心，人物脚底贴在原位放大缩小，不乱跳
+    const stageCenterX = bounds.x + drawerWidth + currentStageWidth / 2
+    const stageBottomY = bounds.y + bounds.height
+    let nextX = Math.round(stageCenterX - drawerWidth - nextStageWidth / 2)
+    let nextY = Math.round(stageBottomY - nextHeight)
+
+    nextX = Math.max(display.x, Math.min(display.x + display.width - nextTotalWidth, nextX))
+    nextY = Math.max(display.y, Math.min(display.y + display.height - nextHeight, nextY))
+
+    this.mateCollapsedWidth = nextStageWidth
+    this.mate.setBounds({
+      x: nextX,
+      y: nextY,
+      width: nextTotalWidth,
+      height: nextHeight,
+    })
+    if (!this.mateDrawerOpen) {
+      setUIState({
+        mate: { x: nextX, y: nextY, width: nextStageWidth, height: nextHeight, open: true, locked: this.mateLocked },
+      })
+    }
+    return {
+      width: nextStageWidth,
+      height: nextHeight,
+      scale: Number((nextStageWidth / STAGE_BASE_WIDTH).toFixed(2)),
     }
   }
 
@@ -195,13 +306,16 @@ export class WindowManager {
       this.mate.setIgnoreMouseEvents(false)
       this.mate.setBounds({ ...bounds, x: nextX, width: expandedWidth })
     } else {
-      const targetWidth = Math.max(280, this.mateCollapsedWidth)
+      const targetWidth = snapEven(Math.max(STAGE_MIN_WIDTH, this.mateCollapsedWidth))
       const delta = bounds.width - targetWidth
       const display = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y }).workArea
       const wasShiftedLeft = bounds.x + bounds.width >= display.x + display.width - 48
       const nextX = wasShiftedLeft ? bounds.x + Math.max(0, delta) : bounds.x
       this.mateDrawerOpen = false
       this.mate.setBounds({ ...bounds, x: nextX, width: targetWidth })
+      if (this.mateLocked) {
+        this.mate.setIgnoreMouseEvents?.(true, { forward: true })
+      }
     }
     return { open: this.mateDrawerOpen }
   }
@@ -213,7 +327,7 @@ export class WindowManager {
   private broadcastMateStatus(open: boolean): void {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) {
-        win.webContents.send(IpcChannels.mate.status, { open })
+        win.webContents.send(IpcChannels.mate.status, { open, locked: this.mateLocked })
       }
     }
   }
@@ -224,12 +338,17 @@ export class WindowManager {
       return { success: true }
     }
 
+    const savedMate = getUIState().mate
+    this.mateLocked = Boolean(savedMate?.locked)
+    const initialBounds = mateWindowBounds(savedMate)
+    this.mateCollapsedWidth = initialBounds.width ?? STAGE_BASE_WIDTH
+
     this.mate = new BrowserWindow({
-      ...mateWindowBounds(getUIState().mate),
+      ...initialBounds,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
-      resizable: true,
+      resizable: !this.mateLocked,
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
@@ -245,13 +364,18 @@ export class WindowManager {
     this.mate.setAlwaysOnTop(true, 'screen-saver')
     this.mate.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     this.mate.setContentProtection?.(this.excludeSelf)
-    setUIState({ mate: { open: true } })
+    if (this.mateLocked) {
+      this.mate.setIgnoreMouseEvents?.(true, { forward: true })
+    }
+    setUIState({ mate: { open: true, locked: this.mateLocked } })
+    this.refreshTrayMenu()
     this.broadcastMateStatus(true)
     const saveBounds = (): void => {
-      if (!this.mate || this.mate.isDestroyed() || this.mateDrawerOpen) return
+      if (!this.mate || this.mate.isDestroyed() || this.mateDrawerOpen || this.mateDragBounds) return
       try {
         const bounds = this.mate.getBounds()
-        setUIState({ mate: { ...bounds, open: true } })
+        this.mateCollapsedWidth = bounds.width
+        setUIState({ mate: { ...bounds, open: true, locked: this.mateLocked } })
       } catch {
         // 窗口销毁或持久化失败不影响关闭流程
       }
@@ -262,7 +386,9 @@ export class WindowManager {
     this.loadRoute(this.mate, 'mate')
     this.mate.on('closed', () => {
       this.mateDrawerOpen = false
-      setUIState({ mate: { open: false } })
+      this.mateDragCursor = null
+      this.mateDragBounds = null
+      setUIState({ mate: { open: false, locked: this.mateLocked } })
       this.mate = null
       this.broadcastMateStatus(false)
     })
@@ -291,20 +417,43 @@ export class WindowManager {
   }
 
   dragMateStart(): void {
-    if (!this.mate || this.mate.isDestroyed()) return
+    if (!this.mate || this.mate.isDestroyed() || this.mateLocked) return
     this.mateDragCursor = screen.getCursorScreenPoint()
-    this.mateDragPos = this.mate.getPosition()
+    const current = this.mate.getBounds()
+    this.mateDragBounds = {
+      x: current.x,
+      y: current.y,
+      width: snapEven(current.width),
+      height: snapEven(current.height),
+    }
   }
 
   dragMateMove(): void {
-    if (!this.mate || this.mate.isDestroyed() || !this.mateDragCursor || !this.mateDragPos) return
-    const [originX, originY] = this.mateDragPos
-    if (originX === undefined || originY === undefined) return
+    if (!this.mate || this.mate.isDestroyed() || this.mateLocked || !this.mateDragCursor || !this.mateDragBounds) {
+      return
+    }
     const now = screen.getCursorScreenPoint()
-    this.mate.setPosition(
-      originX + now.x - this.mateDragCursor.x,
-      originY + now.y - this.mateDragCursor.y
-    )
+    // Windows 125%/150% DPI 下 setPosition 会逐帧累加 +1px 导致人物越拖越大；
+    // 必须用 setBounds 显式锁死拖动起点宽高
+    this.mate.setBounds({
+      x: Math.round(this.mateDragBounds.x + now.x - this.mateDragCursor.x),
+      y: Math.round(this.mateDragBounds.y + now.y - this.mateDragCursor.y),
+      width: this.mateDragBounds.width,
+      height: this.mateDragBounds.height,
+    })
+  }
+
+  dragMateEnd(): void {
+    this.mateDragCursor = null
+    this.mateDragBounds = null
+    if (!this.mate || this.mate.isDestroyed() || this.mateDrawerOpen) return
+    try {
+      const bounds = this.mate.getBounds()
+      this.mateCollapsedWidth = bounds.width
+      setUIState({ mate: { ...bounds, open: true, locked: this.mateLocked } })
+    } catch {
+      // ignore
+    }
   }
 
   /** avatar 反向回主窗口（相伴窗口截图给主窗口），其余状态下发给相伴窗口。 */

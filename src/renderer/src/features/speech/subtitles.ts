@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { AppConfig } from '@shared/types'
 import type { LLMDialogMessage } from '@shared/dialogue/messages'
-import { languageCode, subtitleText, type SubtitleSegment } from '@shared/dialogue/subtitles'
+import { languageCode, scriptLanguage, subtitleText, type SubtitleSegment } from '@shared/dialogue/subtitles'
 import { pipelineBus } from '@/features/pipeline/pipelineBus'
 import { useChatStore } from '@/features/chat/chatStore'
 import { useLogsStore } from '@/features/logs/logsStore'
@@ -39,6 +39,27 @@ export function applySubtitleConfig(config: AppConfig): void {
     systemLocale,
     ...(changed ? { records: previous.records.map((r) => ({ ...r, segments: r.segments.map((s) => ({ id: s.id, text: s.text })) })) } : {}),
   })
+}
+
+export function shouldSkipSubtitleTranslation(
+  text: string,
+  declaredLanguage: string | undefined,
+  targetLanguage: string,
+): boolean {
+  const targetLang = languageCode(targetLanguage)
+  if (!targetLang) return true
+  const detected = scriptLanguage(text)
+  if (detected === 'none') return true
+  const declared = declaredLanguage ? languageCode(declaredLanguage) : ''
+  if (!declared || declared !== targetLang) return false
+  if (detected === targetLang) return true
+  // 中文台词夹带少量英文人名/专有名词（如「Vedal，下午好呀。」）时仍属中文，无需送翻译模型
+  if (targetLang === 'zh' && !/[\u3040-\u30ff\uac00-\ud7af]/.test(text)) {
+    const hanCount = (text.match(/[\u4e00-\u9fff]/g) ?? []).length
+    const latinWords = (text.match(/[A-Za-z]+/g) ?? []).length
+    if (hanCount > 0 && hanCount >= latinWords) return true
+  }
+  return false
 }
 
 export function displaySubtitle(roleId: string, original: string): string {
@@ -91,7 +112,9 @@ export function startSubtitleWorker(): () => void {
       const state = useSubtitleStore.getState()
       if (state.preferences.mode === 'off') return
       const target = state.preferences.targetLanguage === 'system' ? state.systemLocale : state.preferences.targetLanguage
-      if (!languageCode(target)) return
+      if (!languageCode(target) || shouldSkipSubtitleTranslation(msg.text, msg.language, target)) {
+        return
+      }
       try {
         const res = await window.opengal.llm.chat({
           slot: 'sub',

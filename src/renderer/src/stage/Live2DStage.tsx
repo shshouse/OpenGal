@@ -411,7 +411,7 @@ export function Live2DStage({
       className="relative h-full w-full overflow-hidden select-none"
       style={{
         background: transparent ? 'transparent' : undefined,
-        cursor: status === 'ready' ? 'grab' : undefined,
+        cursor: status === 'ready' && transformGestures ? 'grab' : undefined,
         filter: sleeping ? 'saturate(0.55) brightness(0.7)' : undefined,
         transition: 'filter 300ms ease'
       }}

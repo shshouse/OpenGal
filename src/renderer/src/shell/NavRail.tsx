@@ -12,6 +12,7 @@ import {
 import type { RoleCardEntry } from '@shared/types'
 import type { AppViewName } from '@shared/ui/uiState'
 import { RoleAvatar } from '@/features/role/RoleAvatar'
+import { resolveRoleAvatarSrc } from '@/lib/avatar'
 import { cn } from '@/lib/utils'
 import { useLogsStore } from '@/features/logs/logsStore'
 import { DRAG, NO_DRAG } from './drag'
@@ -80,7 +81,7 @@ export function NavRail({
 }: Props): React.JSX.Element {
   const errorCount = useLogsStore((state) =>
     state.entries.reduce(
-      (count, entry) => (entry.level === 'error' || entry.level === 'warn' ? count + 1 : count),
+      (count, entry) => (entry.level === 'error' ? count + 1 : count),
       0,
     ),
   )
@@ -97,12 +98,7 @@ export function NavRail({
   }, [])
 
   const activeLabel = activeRole?.displayName ?? activeRole?.name ?? '新建角色'
-  const avatarSrc =
-    activeRole?.avatarFileUrl ??
-    activeRole?.spriteFrames?.idle ??
-    activeRole?.layeredSpriteFrames?.baseUrl ??
-    avatarUrl ??
-    null
+  const avatarSrc = resolveRoleAvatarSrc(activeRole, avatarUrl)
 
   return (
     <nav

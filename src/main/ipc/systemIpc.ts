@@ -60,6 +60,8 @@ export function registerSystemIpc(windows: WindowManager): void {
           return windows.dragMateStart()
         case 'dragMove':
           return windows.dragMateMove()
+        case 'dragEnd':
+          return windows.dragMateEnd()
         default:
           throw new Error(`未知的相伴控制指令: ${String(control)}`)
       }
@@ -78,6 +80,18 @@ export function registerSystemIpc(windows: WindowManager): void {
 
   ipcMain.handle(IpcChannels.mate.setDrawerOpen, (_, open: unknown) =>
     wrap(() => windows.setMateDrawerOpen(Boolean(open))),
+  )
+
+  ipcMain.handle(IpcChannels.mate.resizeByWheel, (_, deltaY: unknown) =>
+    wrap(() => windows.resizeMateByWheel(typeof deltaY === 'number' ? deltaY : 0)),
+  )
+
+  ipcMain.handle(IpcChannels.mate.setLocked, (_, locked: unknown) =>
+    wrap(() => windows.setMateLocked(Boolean(locked))),
+  )
+
+  ipcMain.handle(IpcChannels.mate.getLocked, () =>
+    wrap(() => windows.getMateLocked()),
   )
 
   ipcMain.handle(IpcChannels.mate.openStudio, () =>

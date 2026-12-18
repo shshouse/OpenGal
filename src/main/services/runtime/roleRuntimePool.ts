@@ -43,6 +43,7 @@ import { saveRoleCard } from '../role/cardWriter'
 import { appendRoleLog } from '../role/roleLogs'
 import { getToolDefinitions } from '../tools'
 import { handleWebSearch } from '../tools/builtin'
+import { warmupTTS } from '../tts/client'
 import { recordRoleDialogueForMemory } from './roleMemoryExtractor'
 
 interface ActiveRoleSlot {
@@ -407,8 +408,14 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       summaryTexts,
       priorHistory: unarchivedHistory,
     })
+    const now = Date.now()
+    const canSpeakToUser = !(userIdleSec !== undefined && userIdleSec > 1800)
+    const observedRecently = recentLogs
+      .slice(-2)
+      .some((item) => item.kind === 'observation' && now - item.ts < 5 * 60_000)
+    const canObserveScreen = isScreenWatchEnabled() && !observedRecently
     const lifeTailPrompt = buildSharedPrefixLifeTail({
-      now: Date.now(),
+      now,
       roleName: card.displayName ?? card.name,
       language: card.language,
       memoryBlock,
@@ -417,7 +424,8 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       activeWindowTitle,
       userIdleSec,
       availableOutfits: outfits,
-      canSpeakToUser: !(userIdleSec !== undefined && userIdleSec > 1800),
+      canSpeakToUser,
+      canObserveScreen,
     })
 
     const res = await callLLM({
@@ -431,7 +439,10 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       return false
     }
 
-    const decision = parseLifeDecision(res.content)
+    const decision = parseLifeDecision(res.content, {
+      allowSpeak: canSpeakToUser,
+      allowObserveScreen: canObserveScreen,
+    })
     const nextTickAt = slot.lifePaused ? null : Date.now() + decision.nextTickSec * 1000
     patchRoleState(roleId, {
       mood: decision.mood,
@@ -594,8 +605,14 @@ export async function setRoleModeInPool(
 }
 
 export function focusRoleInPool(roleId: string | null): RuntimePoolSnapshot {
+  const changed = focusedRoleId !== roleId
   focusedRoleId = roleId
-  persistRuntimeFlags()
+  if (changed || readConfig().activeRoleId !== roleId) {
+    persistRuntimeFlags()
+  }
+  if (changed && roleId) {
+    void warmupTTS()
+  }
   return emitPoolChanged()
 }
 

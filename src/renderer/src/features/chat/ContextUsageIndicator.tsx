@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   computeRoleContextUsage,
   setGlobalContextWindow,
+  subscribeContextUsage,
 } from '@/features/chat/contextUsage'
 import { useChatStore } from '@/features/chat/chatStore'
 import { useRoleStore } from '@/features/role/roleStore'
@@ -109,6 +110,13 @@ export function ContextUsageIndicator() {
     promptTokens?: number
   } | null>(null)
 
+  const [usageTick, setUsageTick] = React.useState(0)
+  const [popoverOpen, setPopoverOpen] = React.useState(false)
+
+  React.useEffect(() => {
+    return subscribeContextUsage(() => setUsageTick((v) => v + 1))
+  }, [])
+
   React.useEffect(() => {
     let cancelled = false
     const refresh = () => {
@@ -117,35 +125,42 @@ export function ContextUsageIndicator() {
       })
     }
     refresh()
-    const timer = setInterval(refresh, 3000)
     return () => {
       cancelled = true
-      clearInterval(timer)
     }
-  }, [messages.length, activeId])
+  }, [messages.length, activeId, usageTick, popoverOpen])
 
   if (!data) return null
 
   const { segments, total, max } = data
-  const usagePercent = Math.min(100, Math.round((total / max) * 100))
+  const rawPercent = max > 0 ? (total / max) * 100 : 0
+  const percentLabel =
+    total <= 0 ? '0%' : rawPercent < 1 ? '<1%' : `${Math.min(100, Math.round(rawPercent))}%`
 
   let cumulative = 0
 
   return (
-    <Popover>
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           className="flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent"
-          title="上下文使用量"
+          title={`上下文使用量：${formatTokens(total)} / ${formatTokens(max)} tokens`}
         >
           <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+            <circle
+              cx={CENTER}
+              cy={CENTER}
+              r={RADIUS}
+              fill="#27272a"
+            />
             {segments.map((seg) => {
-              if (max <= 0 || seg.tokens <= 0) return null
-              const startAngle = (cumulative / max) * 360
-              cumulative += seg.tokens
-              const endAngle = (cumulative / max) * 360
-              if (endAngle - startAngle < 0.5) return null
+              if (seg.label === '未使用' || max <= 0 || seg.tokens <= 0) return null
+              const startAngle = cumulative
+              const sweep = Math.max(4, (seg.tokens / max) * 360)
+              const endAngle = Math.min(359.5, startAngle + sweep)
+              cumulative = endAngle
+              if (endAngle <= startAngle) return null
               return (
                 <path
                   key={seg.label}
@@ -165,9 +180,13 @@ export function ContextUsageIndicator() {
               y={CENTER}
               textAnchor="middle"
               dominantBaseline="central"
-              className="fill-foreground text-xs font-medium"
+              className={
+                percentLabel.length >= 3
+                  ? 'fill-foreground text-[10px] font-medium'
+                  : 'fill-foreground text-xs font-medium'
+              }
             >
-              {usagePercent}%
+              {percentLabel}
             </text>
           </svg>
         </button>

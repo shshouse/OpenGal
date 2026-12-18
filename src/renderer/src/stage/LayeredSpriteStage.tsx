@@ -5,7 +5,7 @@ import { useStartupStore } from '@/shell/startupStore'
 import './sprite.css'
 
 /**
- * Galgame 差分叠层立绘舞台：
+ * Galgame 差分叠层立绘组件：
  * 支持《千恋＊万花》等视觉小说解包资源的「固定身体底图 + 坐标局部表情贴片 (x, y)」与「同尺寸透明表情层叠」。
  */
 export function LayeredSpriteStage({

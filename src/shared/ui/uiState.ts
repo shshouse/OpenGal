@@ -13,6 +13,7 @@ export interface WindowState extends SavedRect {
 
 export interface MateState extends SavedRect {
   open?: boolean
+  locked?: boolean
 }
 
 export interface ChatLayoutState {

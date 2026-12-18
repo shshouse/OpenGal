@@ -4,6 +4,7 @@ import { IpcChannels } from '@shared/app/ipc-channels'
 import type { RoleCardEntry, RoleOutfitChange } from '@shared/role'
 import { readConfig } from '../config/store'
 import { getRoleCard } from '../role/cardLoader'
+import { saveRoleCard } from '../role/cardWriter'
 import { defineTool } from './defineTool'
 
 const changeOutfitSchema = z.object({
@@ -42,6 +43,10 @@ export const changeOutfitTool = defineTool(
       outfits.find((item) => item.name.toLowerCase() === wanted)
     if (!picked) return `没有「${outfit}」这套服装。可选：${describeOutfits(card)}。`
 
+    saveRoleCard(roleId, {
+      persona: card.persona,
+      activeOutfitId: picked.id,
+    })
     const change: RoleOutfitChange = { roleId, outfitId: picked.id }
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send(IpcChannels.role.outfitChanged, change)

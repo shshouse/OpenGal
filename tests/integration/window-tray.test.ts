@@ -19,29 +19,46 @@ interface WindowDouble {
 
 interface TrayDouble {
   click: () => void
-  contextMenu: { template: Array<{ click?: () => void }> } | null
+  contextMenu: { template: Array<{ label?: string; click?: () => void }> } | null
 }
 
 const state = vi.hoisted(() => ({
   windows: [] as WindowDouble[],
   trays: [] as TrayDouble[],
   trayIconPaths: [] as string[],
+  cursor: { x: 100, y: 100 },
+  uiState: {} as Record<string, unknown>,
 }))
 
 vi.mock('electron', () => {
   class BrowserWindow {
     static instances: BrowserWindow[] = []
+    static getAllWindows(): BrowserWindow[] { return BrowserWindow.instances }
     destroyed = false
     visible = false
     focused = false
     minimized = false
     maximized = false
+    resizable = true
+    ignoreMouse: { ignore: boolean; forward?: boolean } | null = null
+    setPositionCalls = 0
+    setBoundsCalls: Array<{ x: number; y: number; width: number; height: number }> = []
     contentProtected: boolean | null = null
     lastCloseEvent: CloseEventDouble | null = null
     private handlers = new Map<string, Array<(event: CloseEventDouble) => void>>()
     webContents = { setWindowOpenHandler: () => {}, send: () => {} }
+    private bounds = { x: 0, y: 0, width: 1200, height: 780 }
 
-    constructor() {
+    constructor(opts?: { x?: number; y?: number; width?: number; height?: number; resizable?: boolean }) {
+      if (opts) {
+        this.bounds = {
+          x: opts.x ?? 0,
+          y: opts.y ?? 0,
+          width: opts.width ?? 1200,
+          height: opts.height ?? 780,
+        }
+        if (typeof opts.resizable === 'boolean') this.resizable = opts.resizable
+      }
       BrowserWindow.instances.push(this)
       state.windows.push(this)
     }
@@ -80,9 +97,28 @@ vi.mock('electron', () => {
     isMaximized(): boolean { return this.maximized }
     isMinimized(): boolean { return this.minimized }
     isDestroyed(): boolean { return this.destroyed }
-    private bounds = { x: 0, y: 0, width: 1200, height: 780 }
-    getBounds(): { x: number; y: number; width: number; height: number } { return this.bounds }
-    getNormalBounds(): { x: number; y: number; width: number; height: number } { return this.bounds }
+    getBounds(): { x: number; y: number; width: number; height: number } { return { ...this.bounds } }
+    getNormalBounds(): { x: number; y: number; width: number; height: number } { return { ...this.bounds } }
+    getPosition(): [number, number] { return [this.bounds.x, this.bounds.y] }
+    setPosition(x: number, y: number): void {
+      this.setPositionCalls += 1
+      this.bounds = { ...this.bounds, x, y }
+    }
+    setBounds(next: Partial<{ x: number; y: number; width: number; height: number }>): void {
+      this.bounds = {
+        x: next.x ?? this.bounds.x,
+        y: next.y ?? this.bounds.y,
+        width: next.width ?? this.bounds.width,
+        height: next.height ?? this.bounds.height,
+      }
+      this.setBoundsCalls.push({ ...this.bounds })
+    }
+    setResizable(value: boolean): void { this.resizable = value }
+    setAlwaysOnTop(): void {}
+    setVisibleOnAllWorkspaces(): void {}
+    setIgnoreMouseEvents(ignore: boolean, opts?: { forward?: boolean }): void {
+      this.ignoreMouse = { ignore, forward: opts?.forward }
+    }
     loadFile(): void {}
     loadURL(): void {}
     setContentProtection(enabled: boolean): void { this.contentProtected = enabled }
@@ -91,7 +127,7 @@ vi.mock('electron', () => {
   class Tray {
     static instances: Tray[] = []
     private listeners = new Map<string, Array<() => void>>()
-    contextMenu: { template: Array<{ click?: () => void }> } | null = null
+    contextMenu: { template: Array<{ label?: string; click?: () => void }> } | null = null
 
     constructor(iconPath: string) {
       Tray.instances.push(this)
@@ -100,7 +136,7 @@ vi.mock('electron', () => {
     }
 
     setToolTip(): void {}
-    setContextMenu(menu: { template: Array<{ click?: () => void }> }): void {
+    setContextMenu(menu: { template: Array<{ label?: string; click?: () => void }> }): void {
       this.contextMenu = menu
     }
     on(event: string, listener: () => void): this {
@@ -117,11 +153,12 @@ vi.mock('electron', () => {
   return {
     BrowserWindow,
     Tray,
-    Menu: { buildFromTemplate: (template: Array<{ click?: () => void }>) => ({ template }) },
+    Menu: { buildFromTemplate: (template: Array<{ label?: string; click?: () => void }>) => ({ template }) },
     screen: {
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }),
       getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }],
-      getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+      getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }),
+      getCursorScreenPoint: () => ({ ...state.cursor }),
     },
     shell: { openExternal: () => {} },
   }
@@ -130,8 +167,18 @@ vi.mock('electron', () => {
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: true } }))
 
 vi.mock('../../src/main/services/config/uiState', () => ({
-  getUIState: () => ({}),
-  setUIState: () => ({}),
+  getUIState: () => state.uiState,
+  setUIState: (patch: Record<string, unknown>) => {
+    if (patch.mate && typeof patch.mate === 'object') {
+      state.uiState = {
+        ...state.uiState,
+        mate: { ...((state.uiState.mate as Record<string, unknown>) ?? {}), ...(patch.mate as Record<string, unknown>) },
+      }
+    } else {
+      state.uiState = { ...state.uiState, ...patch }
+    }
+    return state.uiState
+  },
 }))
 
 function setup(quitting = false) {
@@ -153,6 +200,8 @@ beforeEach(() => {
   state.windows.length = 0
   state.trays.length = 0
   state.trayIconPaths.length = 0
+  state.cursor = { x: 100, y: 100 }
+  state.uiState = {}
 })
 
 describe('main window tray lifecycle', () => {
@@ -210,5 +259,81 @@ describe('main window tray lifecycle', () => {
 
     tray.contextMenu?.template.at(-1)?.click?.()
     expect(quitCalls).toBe(1)
+  })
+
+  it('桌宠拖动使用 setBounds 锁定宽高防止 Windows 高分屏放大，滚轮可按比例缩放', () => {
+    const { manager } = setup()
+    manager.openMateWindow()
+    const mateWin = state.windows[state.windows.length - 1] as unknown as {
+      getBounds: () => { x: number; y: number; width: number; height: number }
+      setPositionCalls: number
+      setBoundsCalls: Array<{ x: number; y: number; width: number; height: number }>
+      resizable: boolean
+      ignoreMouse: { ignore: boolean; forward?: boolean } | null
+    }
+    const before = mateWin.getBounds()
+
+    state.cursor = { x: 300, y: 300 }
+    manager.dragMateStart()
+    state.cursor = { x: 360, y: 250 }
+    manager.dragMateMove()
+    manager.dragMateEnd()
+
+    expect(mateWin.setPositionCalls).toBe(0)
+    expect(mateWin.getBounds()).toEqual({
+      x: before.x + 60,
+      y: before.y - 50,
+      width: before.width,
+      height: before.height,
+    })
+
+    // 向上滚轮放大、向下滚轮缩小，且保持偶数 DIP 与底部锚定
+    const beforeZoom = mateWin.getBounds()
+    const grown = manager.resizeMateByWheel(-120)
+    expect(grown).not.toBeNull()
+    expect(grown!.width).toBeGreaterThan(beforeZoom.width)
+    expect(grown!.height).toBeGreaterThan(beforeZoom.height)
+    expect(grown!.width % 2).toBe(0)
+    expect(grown!.height % 2).toBe(0)
+
+    const shrunk = manager.resizeMateByWheel(120)
+    expect(shrunk).not.toBeNull()
+    expect(shrunk!.width).toBeLessThan(grown!.width)
+  })
+
+  it('桌宠锁定后禁止拖动与滚轮缩放、开启点击穿透，且托盘菜单同步切换解锁项', () => {
+    const { manager } = setup()
+    const tray = manager.createTray(() => {}) as unknown as TrayDouble & {
+      contextMenu: { template: Array<{ label?: string; click?: () => void }> } | null
+    }
+    manager.openMateWindow()
+    const mateWin = state.windows[state.windows.length - 1] as unknown as {
+      getBounds: () => { x: number; y: number; width: number; height: number }
+      resizable: boolean
+      ignoreMouse: { ignore: boolean; forward?: boolean } | null
+    }
+
+    expect(manager.getMateLocked()).toBe(false)
+    manager.setMateLocked(true)
+    expect(manager.getMateLocked()).toBe(true)
+    expect(mateWin.resizable).toBe(false)
+    expect(mateWin.ignoreMouse).toEqual({ ignore: true, forward: true })
+    expect(tray.contextMenu?.template.some((item) => item.label === '解锁桌面模式')).toBe(true)
+
+    const frozen = mateWin.getBounds()
+    state.cursor = { x: 400, y: 400 }
+    manager.dragMateStart()
+    state.cursor = { x: 520, y: 520 }
+    manager.dragMateMove()
+    expect(mateWin.getBounds()).toEqual(frozen)
+    expect(manager.resizeMateByWheel(-120)).toBeNull()
+    expect(mateWin.getBounds()).toEqual(frozen)
+
+    // 通过托盘解锁恢复可拖动与可缩放
+    const unlockItem = tray.contextMenu?.template.find((item) => item.label === '解锁桌面模式')
+    unlockItem?.click?.()
+    expect(manager.getMateLocked()).toBe(false)
+    expect(mateWin.resizable).toBe(true)
+    expect(manager.resizeMateByWheel(-120)).not.toBeNull()
   })
 })

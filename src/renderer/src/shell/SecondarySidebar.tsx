@@ -15,6 +15,7 @@ interface Props {
   activeRoleId: string | null
   runningById: RoleRunningMap
   activeAvatarUrl?: string | null
+  avatarByRole?: Record<string, string>
   activeActivity?: string
   roleTab: string
   settingsTab: string
@@ -31,6 +32,7 @@ export function SecondarySidebar({
   activeRoleId,
   runningById,
   activeAvatarUrl,
+  avatarByRole,
   activeActivity,
   roleTab,
   settingsTab,
@@ -69,6 +71,7 @@ export function SecondarySidebar({
           creating={view === 'create'}
           runningById={runningById}
           activeAvatarUrl={activeAvatarUrl}
+          avatarByRole={avatarByRole}
           activeActivity={activeActivity}
           onSelectRole={onSelectRole}
           onCreateRole={onCreateRole}

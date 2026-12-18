@@ -31,11 +31,18 @@ export function messageImages(message: ChatMessage): string[] {
   return []
 }
 
-export function previewFromMessages(messages: readonly ChatMessage[]): SessionPreview {
+export function previewFromMessages(
+  messages: readonly ChatMessage[],
+  opts?: { preferTranslation?: boolean },
+): SessionPreview {
   const last = [...messages].reverse().find((message) => message.role === 'user' || message.role === 'assistant')
   if (!last) return { text: '', ts: null }
 
-  let text = messageText(last)
+  const translated =
+    opts?.preferTranslation && last.role === 'assistant' && typeof last.translation === 'string'
+      ? last.translation.trim()
+      : ''
+  let text = translated || messageText(last)
   if (!text && Array.isArray(last.content) && last.content.some((part) => part.type === 'image_url')) {
     text = '图片'
   }

@@ -75,8 +75,8 @@ export function RoleStudio({
             variant="ghost"
             size="sm"
             onClick={onToggleStage}
-            title={stageOpen ? '收起角色舞台' : '展开角色舞台'}
-            aria-label={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+            title={stageOpen ? '收起角色立绘' : '展开角色立绘'}
+            aria-label={stageOpen ? '收起角色立绘' : '展开角色立绘'}
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
           >
             {stageOpen ? (
@@ -84,7 +84,7 @@ export function RoleStudio({
             ) : (
               <PanelRightOpen className="size-3.5" />
             )}
-            舞台
+            立绘
           </Button>
         }
       >

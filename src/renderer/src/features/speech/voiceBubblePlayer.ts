@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { parsePerformance } from '@shared/dialogue/protocol'
+import { groupSpeechSegmentsByEmotion } from '@shared/dialogue/protocol'
 import { getErrorMessage } from '@shared/app/errors'
 import { useLogsStore } from '@/features/logs/logsStore'
 import { pipelineBus } from '@/features/pipeline/pipelineBus'
@@ -107,10 +107,13 @@ export async function toggleBubbleVoice(input: {
   useVoiceBubbleStore.setState({ activeKey: input.key, status: 'synthesizing', errorText: null })
 
   try {
-    const parsed = parsePerformance(input.rawPerformance?.trim() || input.plainText)
+    const grouped = groupSpeechSegmentsByEmotion(
+      input.rawPerformance?.trim() || input.plainText,
+      input.emotion,
+    )
     const segments =
-      parsed.segments.length > 0
-        ? parsed.segments
+      grouped.length > 0
+        ? grouped
         : [{ text: input.plainText, emotion: input.emotion }]
 
     const audioChunks: Array<{ audio: Uint8Array; mimeType: string }> = []

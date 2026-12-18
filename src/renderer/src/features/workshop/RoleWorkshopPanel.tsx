@@ -289,8 +289,8 @@ export function RoleWorkshopPanel({
               variant="ghost"
               size="sm"
               onClick={onToggleStage}
-              title={stageOpen ? '收起角色舞台' : '展开角色舞台'}
-              aria-label={stageOpen ? '收起角色舞台' : '展开角色舞台'}
+              title={stageOpen ? '收起立绘预览' : '展开立绘预览'}
+              aria-label={stageOpen ? '收起立绘预览' : '展开立绘预览'}
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
             >
               {stageOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />}

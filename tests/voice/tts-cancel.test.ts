@@ -21,7 +21,7 @@ vi.mock('../../src/main/services/tts/factory', () => ({
   resetAllTTSAdapters: () => {},
 }))
 
-import { cancelSpeech, speak, warmupTTS } from '../../src/main/services/tts/client'
+import { cancelSpeech, resetTTSState, speak, warmupTTS } from '../../src/main/services/tts/client'
 
 describe('ttsClient cancellation', () => {
   it('取消会传到 adapter，且下一次合成仍可用', async () => {
@@ -44,6 +44,7 @@ describe('ttsClient cancellation', () => {
   })
 
   it('取消也能中止 warmup', async () => {
+    resetTTSState()
     state.adapter = {
       checkAvailability: () => ({ ok: true }),
       generateSpeech: ({ signal }) => {
@@ -57,5 +58,25 @@ describe('ttsClient cancellation', () => {
     cancelSpeech()
     expect(state.signal?.aborted).toBe(true)
     expect(await warmup).toBe(false)
+  })
+
+  it('同一角色的并发与重复 warmup 自动去重，不再触发多重合成竞态', async () => {
+    resetTTSState()
+    let calls = 0
+    state.adapter = {
+      checkAvailability: () => ({ ok: true }),
+      generateSpeech: async () => {
+        calls += 1
+        await new Promise((r) => setTimeout(r, 15))
+        return { audio: new TextEncoder().encode('ok'), mimeType: 'audio/wav' }
+      },
+    }
+    const [r1, r2] = await Promise.all([warmupTTS(), warmupTTS()])
+    expect(r1).toBe(true)
+    expect(r2).toBe(true)
+    expect(calls).toBe(1)
+
+    expect(await warmupTTS()).toBe(true)
+    expect(calls).toBe(1)
   })
 })

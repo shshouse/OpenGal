@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { LayoutGrid, MessageSquareText, Moon, Pause, Play, Trash2, X } from 'lucide-react'
+import { LayoutGrid, Lock, MessageSquareText, Moon, Pause, Play, Trash2, Unlock, X } from 'lucide-react'
 import type { Live2DModelConfig, RoleMode } from '@shared/types'
 import { isRoleRunning } from '@shared/role/runtime'
 import { Button } from '@/components/ui/button'
@@ -27,10 +27,14 @@ export default function MateView(): React.JSX.Element {
   const [drawerOpen, setDrawerOpen] = React.useState(false)
   const [subtitleLine, setSubtitleLine] = React.useState('')
   const [controlsHovered, setControlsHovered] = React.useState(false)
+  const [locked, setLocked] = React.useState(false)
+  const [zoomLabel, setZoomLabel] = React.useState<string | null>(null)
   const [liveActivity, setLiveActivity] = React.useState('')
   const [lifePaused, setLifePaused] = React.useState(true)
   const lastMoodRef = React.useRef<string>('')
   const dragRef = React.useRef<{ x: number; y: number; dragging: boolean } | null>(null)
+  const stageRef = React.useRef<HTMLDivElement | null>(null)
+  const zoomTimerRef = React.useRef<number | null>(null)
 
   const roles = useRoleStore((s) => s.list)
   const activeId = useRoleStore((s) => s.activeId)
@@ -48,10 +52,40 @@ export default function MateView(): React.JSX.Element {
   React.useEffect(() => {
     document.documentElement.style.background = 'transparent'
     document.body.style.background = 'transparent'
+    void window.opengal.mate.getLocked?.().then((res) => {
+      if (res.success && typeof res.data === 'boolean') setLocked(res.data)
+    })
+    const offStatus = window.opengal.mate.onStatus?.((status) => {
+      if (typeof status.locked === 'boolean') setLocked(status.locked)
+    })
     return () => {
+      offStatus?.()
+      if (zoomTimerRef.current !== null) window.clearTimeout(zoomTimerRef.current)
       window.opengal.mate.setIgnoreMouse(false)
     }
   }, [])
+
+  React.useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent): void => {
+      if (locked || e.deltaY === 0) return
+      e.preventDefault()
+      void window.opengal.mate.resizeByWheel?.(e.deltaY).then((res) => {
+        if (!res.success || !res.data) return
+        setZoomLabel(`${Math.round(res.data.scale * 100)}%`)
+        if (zoomTimerRef.current !== null) window.clearTimeout(zoomTimerRef.current)
+        zoomTimerRef.current = window.setTimeout(() => {
+          zoomTimerRef.current = null
+          setZoomLabel(null)
+        }, 900)
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+    }
+  }, [locked])
 
   React.useEffect(() => {
     const handle = startPipeline()
@@ -64,8 +98,8 @@ export default function MateView(): React.JSX.Element {
 
   React.useEffect(
     () =>
-      window.opengal.role.onOutfitChanged((change) => {
-        void useRoleStore.getState().setOutfit(change.roleId, change.outfitId)
+      window.opengal.role.onOutfitChanged(() => {
+        void useRoleStore.getState().loadRoles()
       }),
     [],
   )
@@ -191,8 +225,15 @@ export default function MateView(): React.JSX.Element {
     await loadRoles(activeRole.id)
   }
 
+  async function toggleLocked(): Promise<void> {
+    const next = !locked
+    dragRef.current = null
+    setLocked(next)
+    await window.opengal.mate.setLocked?.(next).catch(() => {})
+  }
+
   const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0) return
+    if (locked || e.button !== 0) return
     dragRef.current = { x: e.screenX, y: e.screenY, dragging: false }
     e.currentTarget.setPointerCapture(e.pointerId)
     void window.opengal.mate.dragStart()
@@ -200,9 +241,10 @@ export default function MateView(): React.JSX.Element {
 
   const onStagePointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const s = dragRef.current
-    if (!s) return
+    if (!s || locked) return
     if (e.buttons === 0) {
       dragRef.current = null
+      void window.opengal.mate.dragEnd?.()
       return
     }
     if (!s.dragging) {
@@ -215,7 +257,10 @@ export default function MateView(): React.JSX.Element {
   const onStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>): void => {
     const s = dragRef.current
     dragRef.current = null
-    if (s && !s.dragging && e.type === 'pointerup') playMotionGroup('click')
+    if (s) {
+      void window.opengal.mate.dragEnd?.()
+      if (!s.dragging && e.type === 'pointerup') playMotionGroup('click')
+    }
   }
 
   const roleLabel = activeRole?.displayName ?? activeRole?.name ?? '未选择角色'
@@ -227,7 +272,7 @@ export default function MateView(): React.JSX.Element {
       style={{ background: 'transparent' }}
       onMouseEnter={() => {
         setControlsHovered(true)
-        window.opengal.mate.setIgnoreMouse(false)
+        if (!locked || drawerOpen) window.opengal.mate.setIgnoreMouse(false)
       }}
       onMouseLeave={() => {
         setControlsHovered(false)
@@ -271,6 +316,10 @@ export default function MateView(): React.JSX.Element {
 
       <div className="relative flex min-w-0 flex-1 flex-col">
         <div
+          onMouseEnter={() => window.opengal.mate.setIgnoreMouse(false)}
+          onMouseLeave={() => {
+            if (locked && !drawerOpen) window.opengal.mate.setIgnoreMouse(true)
+          }}
           className={cn(
             'z-20 flex items-center justify-between gap-1.5 rounded-xl border bg-popover/95 px-2.5 py-1.5 text-popover-foreground transition-opacity edge-float',
             controlsHovered || drawerOpen || !activeRole ? 'opacity-100' : 'opacity-0 focus-within:opacity-100',
@@ -284,7 +333,6 @@ export default function MateView(): React.JSX.Element {
                   const id = e.target.value
                   if (id) {
                     void useRoleStore.getState().setActive(id)
-                    void window.opengal.runtime.focus(id)
                   }
                 }}
                 aria-label="切换当前角色"
@@ -330,6 +378,18 @@ export default function MateView(): React.JSX.Element {
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => void toggleLocked()}
+              aria-pressed={locked}
+              title={locked ? '已锁定（点击解锁拖动与缩放）' : '锁定位置与大小并开启点击穿透'}
+              aria-label={locked ? '解锁桌面模式' : '锁定桌面模式'}
+              className={cn('size-7', locked && 'bg-brand/15 text-brand')}
+            >
+              {locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+            </Button>
             {activeRole ? (
               <Button
                 type="button"
@@ -369,8 +429,9 @@ export default function MateView(): React.JSX.Element {
         </div>
 
         <div
+          ref={stageRef}
           className="relative min-h-0 flex-1"
-          style={{ cursor: 'grab' }}
+          style={{ cursor: locked ? 'default' : 'grab' }}
           onPointerDown={onStagePointerDown}
           onPointerMove={onStagePointerMove}
           onPointerUp={onStagePointerEnd}
@@ -386,7 +447,13 @@ export default function MateView(): React.JSX.Element {
             onSnapshot={(dataUrl) => window.opengal.mate.emitAvatar(dataUrl)}
           />
 
-          {controlsHovered && running && liveActivity ? (
+          {zoomLabel ? (
+            <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex justify-center">
+              <span className="rounded-full border bg-popover/95 px-2.5 py-0.5 text-xs font-medium tabular-nums text-foreground edge-float">
+                {zoomLabel}
+              </span>
+            </div>
+          ) : controlsHovered && running && liveActivity ? (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
               <span className="max-w-full truncate rounded-full border bg-popover/90 px-2.5 py-0.5 text-xs text-muted-foreground edge-float">
                 {liveActivity}
@@ -403,7 +470,13 @@ export default function MateView(): React.JSX.Element {
           ) : null}
         </div>
 
-        <div className="z-20 shrink-0 pt-1">
+        <div
+          className="z-20 shrink-0 pt-1"
+          onMouseEnter={() => window.opengal.mate.setIgnoreMouse(false)}
+          onMouseLeave={() => {
+            if (locked && !drawerOpen) window.opengal.mate.setIgnoreMouse(true)
+          }}
+        >
           <ChatComposerBar compact />
         </div>
       </div>

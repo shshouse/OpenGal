@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { send } = vi.hoisted(() => ({ send: vi.fn() }))
+const { send, saveRoleCard } = vi.hoisted(() => ({ send: vi.fn(), saveRoleCard: vi.fn() }))
 
 vi.mock('electron', () => ({
   BrowserWindow: {
@@ -21,11 +21,16 @@ vi.mock('../../src/main/services/role/cardLoader', () => ({
   getRoleCard: (id: string) => (state.card && state.card.id === id ? state.card : null),
 }))
 
+vi.mock('../../src/main/services/role/cardWriter', () => ({
+  saveRoleCard,
+}))
+
 import { changeOutfitTool } from '../../src/main/services/tools/outfit'
 
 const card = {
   id: 'miku',
   name: 'Miku',
+  persona: { description: '歌姬', personality: '开朗' },
   outfitEntries: [
     { id: 'casual', name: '便服', mode: 'sprite' },
     { id: 'formal', name: '正装', mode: 'sprite' },
@@ -35,6 +40,7 @@ const card = {
 describe('change_outfit 工具', () => {
   beforeEach(() => {
     send.mockClear()
+    saveRoleCard.mockClear()
     state.activeRoleId = 'miku'
     state.card = card
   })
@@ -46,9 +52,13 @@ describe('change_outfit 工具', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('按名称换装并通知渲染层', async () => {
+  it('按名称换装并在主进程持久化后通知渲染层', async () => {
     const text = await changeOutfitTool.handle({ outfit: '便服' })
     expect(text).toBe('已换成「便服」。')
+    expect(saveRoleCard).toHaveBeenCalledWith('miku', {
+      persona: card.persona,
+      activeOutfitId: 'casual',
+    })
     expect(send).toHaveBeenCalledWith('role:outfitChanged', { roleId: 'miku', outfitId: 'casual' })
   })
 

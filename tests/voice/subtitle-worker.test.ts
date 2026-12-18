@@ -161,4 +161,27 @@ describe('subtitle worker', () => {
     })
     expect(mod.useSubtitleStore.getState().systemLocale).toBe('zh-Hans-CN')
   })
+
+  it('角色语种与文本书写系统均已是目标语言时跳过无意义的同语种翻译', async () => {
+    stop?.()
+    stop = mod.startSubtitleWorker()
+    await flush()
+    mod.applySubtitleConfig({
+      systemLocale: 'zh-CN',
+      subtitles: { mode: 'translated', targetLanguage: 'system' },
+    } as never)
+    const before = state.calls.length
+    emit('same-zh', '下午好呀，这个点你总算冒泡了。', 8, 'zh')
+    emit('same-zh-name', 'Vedal，下午好呀。', 8, 'zh')
+    emit('punct-only', '……', 8, 'ja')
+    await flush()
+    expect(state.calls.length).toBe(before)
+
+    emit('zh-speaking-en', 'Good afternoon, Vedal.', 9, 'zh')
+    await flush()
+    expect(state.calls.length).toBe(before + 1)
+    complete(before, '下午好，Vedal。')
+    await flush()
+    expect(mod.displaySubtitle('role', 'Good afternoon, Vedal.')).toBe('下午好，Vedal。')
+  })
 })
