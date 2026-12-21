@@ -110,20 +110,8 @@ export function ChatSecondaryPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
-      >
-        <div className="relative min-w-0 flex-1" style={NO_DRAG}>
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索"
-            aria-label="搜索角色或消息"
-            className="h-7 bg-background/70 pl-7 text-xs"
-          />
-        </div>
+      <div style={DRAG} className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2.5">
+        <span className="text-[15px] font-semibold">对话</span>
         <button
           type="button"
           onClick={onCreateRole}
@@ -131,17 +119,29 @@ export function ChatSecondaryPanel({
           aria-label="新建角色"
           style={NO_DRAG}
           className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors',
+            'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors',
             creating
-              ? 'border-brand bg-brand/15 text-brand'
-              : 'bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground',
+              ? 'bg-secondary text-foreground'
+              : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </button>
       </div>
+      <div className="shrink-0 px-3 pb-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索"
+            aria-label="搜索角色或消息"
+            className="h-9 rounded-lg border-0 bg-secondary pl-9 text-[13px] placeholder:text-faint"
+          />
+        </div>
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
         {roles.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
             <p className="text-xs font-medium text-foreground/85">还没有角色</p>
@@ -172,27 +172,28 @@ export function ChatSecondaryPanel({
                 <div
                   key={role.id}
                   className={cn(
-                    'group relative flex items-center gap-2.5 rounded-md px-2 py-2 transition-colors',
-                    selected ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
+                    'group relative flex items-center gap-3 rounded-[10px] px-2.5 py-2.5 transition-colors',
+                    selected ? 'bg-secondary text-foreground' : 'hover:bg-secondary/50',
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectRole(role.id)}
                     aria-current={selected ? 'true' : undefined}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    <span className="relative size-10 shrink-0">
+                    <span className="relative size-11 shrink-0">
                       <RoleAvatar
                         src={src}
                         region={role.performance.avatar}
                         label={label}
-                        className="size-10 rounded-md border text-sm font-medium"
+                        className="size-11 text-[15px] font-medium text-muted-foreground"
                       />
                       <span
                         className={cn(
-                          'absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card',
-                          running ? 'bg-brand' : 'bg-muted-foreground/45',
+                          'absolute bottom-0 right-0 size-3 rounded-full ring-[2.5px]',
+                          selected ? 'ring-secondary' : 'ring-sidebar',
+                          running ? 'bg-online' : 'bg-faint',
                         )}
                       />
                     </span>
@@ -200,11 +201,11 @@ export function ChatSecondaryPanel({
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="truncate text-sm font-medium">{label}</span>
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        <span className="shrink-0 text-xs tabular-nums text-faint">
                           {formatPreviewTime(preview?.ts ?? null)}
                         </span>
                       </span>
-                      <span className="mt-0.5 block truncate pr-5 text-xs text-muted-foreground">
+                      <span className="mt-0.5 block truncate pr-5 text-[13px] text-muted-foreground">
                         {preview?.text || fallbackText}
                       </span>
                     </span>
@@ -218,7 +219,7 @@ export function ChatSecondaryPanel({
                     }}
                     title={running ? `让${label}休息` : `唤醒${label}`}
                     aria-label={running ? `让${label}休息` : `唤醒${label}`}
-                    className="absolute bottom-2 right-2 flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                    className="absolute bottom-2.5 right-2.5 flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                   >
                     {running ? <Moon className="size-3" /> : <Play className="size-3" />}
                   </button>

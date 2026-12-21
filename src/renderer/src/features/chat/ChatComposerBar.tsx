@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ImagePlus, Send, Square } from 'lucide-react'
+import { ArrowUp, ImagePlus, Square } from 'lucide-react'
 import { evaluateWakeGate } from '@shared/presence/wakeGate'
 import { isRoleRunning } from '@shared/role/runtime'
 import { Button } from '@/components/ui/button'
@@ -129,32 +129,32 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
       {hintError ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/40 bg-popover px-3 py-1.5 text-xs text-destructive"
+          className="rounded-xl bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
         >
           {hintError}
         </div>
       ) : null}
 
       {asrPartial ? (
-        <div className="truncate rounded-lg border bg-popover px-3 py-1 text-xs text-muted-foreground">
+        <div className="truncate rounded-xl bg-secondary px-3.5 py-1.5 text-xs text-muted-foreground">
           正在识别：{asrPartial}
         </div>
       ) : wakeHint ? (
-        <div className="truncate rounded-lg border bg-popover px-3 py-1 text-xs text-muted-foreground">
+        <div className="truncate rounded-xl bg-secondary px-3.5 py-1.5 text-xs text-muted-foreground">
           {wakeHint}
         </div>
       ) : null}
 
       {pendingImages.images.length > 0 || pendingImages.notice ? (
-        <div className="rounded-lg border bg-popover px-2.5 pt-1.5">
+        <div className="rounded-xl bg-secondary px-2.5 pt-1.5">
           <PendingImagesBar pending={pendingImages} />
         </div>
       ) : null}
 
       <div
         className={cn(
-          'flex items-end gap-1.5 rounded-xl border bg-popover text-popover-foreground',
-          compact ? 'edge-float px-2 py-1.5' : 'bg-card px-2.5 py-2',
+          'flex items-end gap-1 text-popover-foreground',
+          compact ? 'edge-float rounded-xl bg-popover px-2 py-1.5' : 'rounded-[22px] bg-secondary py-1.5 pl-2 pr-1.5',
         )}
       >
         <input
@@ -176,7 +176,7 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
           disabled={!canInteract || isSending}
           title="添加图片"
           aria-label="添加图片"
-          className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+          className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
         >
           <ImagePlus className="size-4" />
         </Button>
@@ -215,8 +215,8 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
           }
           disabled={!canInteract}
           className={cn(
-            'max-h-[240px] min-h-[36px] flex-1 resize-none border-0 bg-transparent px-1.5 py-1.5 text-sm shadow-none focus-visible:ring-0',
-            !compact && 'min-h-[44px]',
+            'max-h-[240px] min-h-[36px] flex-1 resize-none bg-transparent px-1.5 py-[7px] !shadow-none placeholder:text-faint focus-visible:ring-0',
+            compact ? 'text-sm' : 'text-[15px]',
           )}
         />
 
@@ -230,9 +230,9 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
               onClick={abortCurrentTurn}
               title="停止回复"
               aria-label="停止回复"
-              className="size-8"
+              className="size-9 rounded-full"
             >
-              <Square className="size-3.5" />
+              <Square className="size-3.5 fill-current" />
             </Button>
           ) : (
             <Button
@@ -242,9 +242,9 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
               disabled={!canInteract || (!draft.trim() && pendingImages.images.length === 0)}
               title="发送"
               aria-label="发送"
-              className="size-8"
+              className="size-9 rounded-full bg-role text-background hover:bg-role/90"
             >
-              <Send className="size-3.5" />
+              <ArrowUp className="size-4" strokeWidth={2.25} />
             </Button>
           )}
         </div>

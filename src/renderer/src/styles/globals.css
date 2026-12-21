@@ -1,7 +1,3 @@
-/* Hallmark · v2.0.0 · shape: app screen · genre: modern-minimal · theme: project tokens, miku blue by request
- * critique: chat-first three-column shell; accent confined to selection and primary actions
- * scope: app · built in the project's system */
-/* Hallmark · waive 26b · no form controls or aria-disabled in the shell · active and disabled styling lives on the shared Button and Input controls */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -27,41 +23,53 @@
     --border: 0 0% 90%;
     --input: 0 0% 90%;
     --ring: 192 78% 55%;
-    --radius: 0.375rem;
+    --radius: 0.625rem;
     --brand: 192 78% 55%;
     --brand-foreground: 200 65% 8%;
+    --faint: 0 0% 60%;
+    --rail: 0 0% 96%;
+    --sidebar: 0 0% 98%;
+    --online: 137 55% 40%;
+    --role: var(--brand);
     --duration-control: 120ms;
     --duration-overlay: 180ms;
     --ease-control: cubic-bezier(0.2, 0, 0, 1);
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    --font-sans: 'Geist Variable', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
     --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
     --shadow-float: 0 18px 40px -28px hsl(225 30% 2% / 0.65);
   }
 
+  /* 中性冷灰分三层：导航栏 < 会话列表 < 聊天区；气泡与输入条用 secondary 再抬一层，不靠边框分区 */
   .dark {
     color-scheme: dark;
-    --background: 225 15% 5%;
-    --foreground: 216 11% 91%;
-    --card: 214 17% 8%;
-    --card-foreground: 216 11% 91%;
-    --popover: 220 17% 10%;
-    --popover-foreground: 216 11% 91%;
+    --background: 240 6% 10%;
+    --foreground: 240 7% 93%;
+    --card: 240 5% 13%;
+    --card-foreground: 240 7% 93%;
+    --popover: 240 5% 15%;
+    --popover-foreground: 240 7% 93%;
     --primary: 192 78% 55%;
     --primary-foreground: 200 65% 8%;
-    --secondary: 218 14% 11%;
-    --secondary-foreground: 216 11% 91%;
-    --muted: 218 14% 11%;
-    --muted-foreground: 214 9% 64%;
-    --accent: 218 15% 15%;
-    --accent-foreground: 216 11% 91%;
-    --destructive: 0 62.8% 42%;
+    --secondary: 240 5% 15%;
+    --secondary-foreground: 240 7% 93%;
+    --muted: 240 5% 15%;
+    --muted-foreground: 240 4% 62%;
+    --faint: 240 4% 42%;
+    --accent: 240 5% 19%;
+    --accent-foreground: 240 7% 93%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
-    --border: 218 14% 16%;
-    --input: 218 14% 19%;
+    --border: 240 5% 17%;
+    --input: 240 5% 21%;
     --ring: 192 78% 55%;
     --brand: 192 78% 55%;
     --brand-foreground: 200 65% 8%;
+    --rail: 240 6% 6%;
+    --sidebar: 240 7% 8%;
+    --online: 137 50% 48%;
+    /* App 根节点按当前角色覆盖 */
+    --role: var(--brand);
   }
 
   * {
@@ -113,7 +121,6 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
-    font-feature-settings: 'cv01', 'ss01';
   }
 
   code,
@@ -135,6 +142,12 @@
     box-shadow:
       inset 0 0 0 1px hsl(var(--border)),
       var(--shadow-float);
+  }
+  .bubble-self {
+    background-color: color-mix(in srgb, hsl(var(--role)) 24%, hsl(var(--background)));
+  }
+  .role-glow {
+    background: radial-gradient(60% 100% at 50% 0%, hsl(var(--role) / 0.14), transparent 70%);
   }
 }
 

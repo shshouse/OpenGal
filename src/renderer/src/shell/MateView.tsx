@@ -309,7 +309,7 @@ export default function MateView(): React.JSX.Element {
             </div>
           </header>
           <div className="min-h-0 flex-1 select-text">
-            <ChatThread roleLabel={roleLabel} roleColor={activeRole?.color} showAvatar={false} />
+            <ChatThread roleLabel={roleLabel} showAvatar={false} />
           </div>
         </aside>
       ) : null}

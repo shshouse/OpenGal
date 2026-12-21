@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowDown, Loader2, Square, Volume2 } from 'lucide-react'
+import { ArrowDown, Loader2, Play, Square } from 'lucide-react'
 import type { ChatMessage, RoleAvatarRegion } from '@shared/types'
 import { RoleAvatar } from '@/features/role/RoleAvatar'
 import { cn } from '@/lib/utils'
@@ -8,19 +8,83 @@ import { useRoleStore } from '@/features/role/roleStore'
 import { useSpokenLineStore } from '@/features/speech/spokenLine'
 import { displaySubtitle, subtitleForSegment, useSubtitleStore } from '@/features/speech/subtitles'
 import { toggleBubbleVoice, useVoiceBubbleStore } from '@/features/speech/voiceBubblePlayer'
-import { formatPreviewTime, messageImages, messageText } from '@/features/chat/sessionPreview'
+import { messageImages, messageText } from '@/features/chat/sessionPreview'
+import { formatClock, formatDivider, layoutThread } from '@/features/chat/threadLayout'
 
 interface Props {
   roleLabel: string
   avatarUrl?: string | null
   avatarRegion?: RoleAvatarRegion
-  roleColor?: string
+  /** 桌面陪伴小窗不显示头像，字号也收小 */
   showAvatar?: boolean
 }
 
 function formatVoiceDuration(ms?: number): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return ''
-  return `${Math.max(1, Math.round(ms / 1000))}"`
+  return `${Math.max(1, Math.round(ms / 1000))}″`
+}
+
+function HoverTime({ ts }: { ts?: number }): React.JSX.Element | null {
+  if (typeof ts !== 'number') return null
+  return (
+    <span
+      title={formatDivider(ts)}
+      className="shrink-0 text-xs tabular-nums text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+    >
+      {formatClock(ts)}
+    </span>
+  )
+}
+
+function VoiceButton({
+  bubbleKey,
+  roleId,
+  message,
+  text,
+}: {
+  bubbleKey: string
+  roleId: string
+  message?: ChatMessage
+  text: string
+}): React.JSX.Element {
+  const voiceActiveKey = useVoiceBubbleStore((s) => s.activeKey)
+  const voiceStatus = useVoiceBubbleStore((s) => s.status)
+  const playing = voiceActiveKey === bubbleKey && voiceStatus === 'playing'
+  const synthesizing = voiceActiveKey === bubbleKey && voiceStatus === 'synthesizing'
+  const durationLabel = formatVoiceDuration(message?.voiceDurationMs)
+
+  return (
+    <button
+      type="button"
+      disabled={synthesizing}
+      onClick={() =>
+        void toggleBubbleVoice({
+          key: bubbleKey,
+          roleId,
+          dbId: message?.dbId,
+          clientId: message?.clientId,
+          plainText: message ? messageText(message) : text,
+          rawPerformance: message?.rawPerformance,
+          emotion: typeof message?.emotion === 'string' ? message.emotion : undefined,
+          existingVoiceUrl: message?.voiceUrl,
+        })
+      }
+      title={message?.voiceUrl ? '播放语音' : '生成并播放语音'}
+      className={cn(
+        '-ml-1.5 inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs transition-colors',
+        playing ? 'bg-role/15 text-role' : 'text-faint hover:bg-accent hover:text-foreground',
+      )}
+    >
+      {synthesizing ? (
+        <Loader2 className="size-3 animate-spin" />
+      ) : playing ? (
+        <Square className="size-2.5 fill-current" />
+      ) : (
+        <Play className="size-3 fill-current" />
+      )}
+      <span className="tabular-nums">{synthesizing ? '生成中' : playing ? '停止' : durationLabel || '语音'}</span>
+    </button>
+  )
 }
 
 function MessageRow({
@@ -29,130 +93,100 @@ function MessageRow({
   message,
   text,
   images,
-  time,
   roleLabel,
   avatarUrl,
   avatarRegion,
-  roleColor,
   isUser,
   pending,
   showAvatar,
+  continued,
+  afterDivider,
 }: {
   bubbleKey: string
   roleId: string | null
   message?: ChatMessage
   text: string
   images: string[]
-  time: string
   roleLabel: string
   avatarUrl?: string | null
   avatarRegion?: RoleAvatarRegion
-  roleColor?: string
   isUser: boolean
   pending?: boolean
   showAvatar: boolean
+  continued: boolean
+  afterDivider: boolean
 }): React.JSX.Element {
-  const voiceActiveKey = useVoiceBubbleStore((s) => s.activeKey)
-  const voiceStatus = useVoiceBubbleStore((s) => s.status)
   const voiceError = useVoiceBubbleStore((s) => (s.activeKey === bubbleKey ? s.errorText : null))
-
-  const isThisPlaying = voiceActiveKey === bubbleKey && voiceStatus === 'playing'
-  const isThisSynthesizing = voiceActiveKey === bubbleKey && voiceStatus === 'synthesizing'
   const canPlayVoice = !isUser && !pending && Boolean(roleId) && Boolean(text.trim())
-  const durationLabel = formatVoiceDuration(message?.voiceDurationMs)
+  const ts = typeof message?.ts === 'number' ? message.ts : undefined
+
+  const bubble = (
+    <div
+      className={cn(
+        'max-w-full rounded-[18px] px-4 py-2.5',
+        showAvatar ? 'text-[15px] leading-[1.65]' : 'text-sm leading-relaxed',
+        isUser ? 'bubble-self' : 'bg-secondary',
+        !continued && (isUser ? 'rounded-tr-md' : 'rounded-tl-md'),
+      )}
+    >
+      {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
+      {images.length > 0 ? (
+        <div className={cn('flex flex-wrap gap-1.5', text && 'mt-2')}>
+          {images.map((url, index) => (
+            <img key={index} src={url} alt="附件图片" className="max-h-44 max-w-full rounded-lg object-cover" />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
 
   return (
-    <div className={cn('flex items-start gap-2.5', isUser && 'flex-row-reverse')}>
-      {showAvatar && !isUser && avatarRegion ? (
-        <RoleAvatar src={avatarUrl} region={avatarRegion} label={roleLabel} className="mt-0.5 size-7 border text-xs text-brand" />
-      ) : showAvatar ? (
-        <span
-          className={cn(
-            'mt-0.5 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background text-xs',
-            isUser ? 'text-muted-foreground' : 'text-brand',
-          )}
-          style={isUser ? undefined : { color: roleColor }}
-          title={isUser ? undefined : roleLabel}
-        >
-          {!isUser && avatarUrl ? (
-            <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            (isUser ? '我' : roleLabel.slice(0, 1))
-          )}
-        </span>
+    <div
+      className={cn(
+        'group flex items-start gap-3',
+        isUser && 'justify-end',
+        afterDivider ? 'mt-0' : continued ? 'mt-1' : 'mt-4',
+      )}
+    >
+      {!isUser && showAvatar ? (
+        continued ? (
+          <span className="w-8 shrink-0" aria-hidden />
+        ) : (
+          <RoleAvatar
+            src={avatarUrl}
+            region={avatarRegion}
+            label={roleLabel}
+            className="size-8 bg-role/15 text-[13px] font-medium text-role"
+          />
+        )
       ) : null}
-      <div className={cn('min-w-0 max-w-[min(85%,44rem)]', isUser && 'text-right', !showAvatar && 'max-w-[min(100%,44rem)]')}>
-        <div
-          className={cn(
-            'inline-block max-w-full rounded-lg border px-3 py-2 text-left text-sm leading-relaxed',
-            isUser ? 'border-brand/20 bg-brand/10' : 'border-border/60 bg-background',
-            pending && 'border-brand/30',
-          )}
-        >
-          {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
-          {images.length > 0 ? (
-            <div className={cn('flex flex-wrap gap-1.5', text && 'mt-2')}>
-              {images.map((url, index) => (
-                <img
-                  key={index}
-                  src={url}
-                  alt="附件图片"
-                  className="max-h-44 max-w-full rounded-md object-cover"
-                />
-              ))}
+
+      {isUser ? (
+        <div className="flex min-w-0 max-w-[min(78%,40rem)] items-end gap-2">
+          <span className="pb-2.5">
+            <HoverTime ts={ts} />
+          </span>
+          {bubble}
+        </div>
+      ) : (
+        <div className="flex min-w-0 max-w-[min(78%,40rem)] flex-col items-start">
+          {bubble}
+          {canPlayVoice || voiceError || ts !== undefined ? (
+            <div className="mt-1 flex h-6 items-center gap-2 pl-1">
+              {canPlayVoice && roleId ? (
+                <VoiceButton bubbleKey={bubbleKey} roleId={roleId} message={message} text={text} />
+              ) : null}
+              <HoverTime ts={ts} />
+              {voiceError ? <span className="text-xs text-destructive">{voiceError}</span> : null}
             </div>
           ) : null}
         </div>
-        <div className={cn('mt-1 flex items-center gap-2 text-xs text-muted-foreground', isUser && 'justify-end')}>
-          {canPlayVoice && roleId ? (
-            <button
-              type="button"
-              disabled={isThisSynthesizing}
-              onClick={() =>
-                void toggleBubbleVoice({
-                  key: bubbleKey,
-                  roleId,
-                  dbId: message?.dbId,
-                  clientId: message?.clientId,
-                  plainText: message ? messageText(message) : text,
-                  rawPerformance: message?.rawPerformance,
-                  emotion: typeof message?.emotion === 'string' ? message.emotion : undefined,
-                  existingVoiceUrl: message?.voiceUrl,
-                })
-              }
-              title={message?.voiceUrl ? '播放本地语音' : '点击生成并播放语音'}
-              className={cn(
-                'inline-flex h-5 items-center gap-1 rounded px-1.5 text-xs transition-colors',
-                isThisPlaying
-                  ? 'bg-brand/15 text-brand'
-                  : 'hover:bg-accent hover:text-foreground',
-              )}
-            >
-              {isThisSynthesizing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : isThisPlaying ? (
-                <Square className="size-2.5 fill-current" />
-              ) : (
-                <Volume2 className="size-3" />
-              )}
-              <span>
-                {isThisSynthesizing
-                  ? '生成中'
-                  : isThisPlaying
-                    ? '停止'
-                    : durationLabel || '语音'}
-              </span>
-            </button>
-          ) : null}
-          {time ? <span className="tabular-nums">{time}</span> : null}
-          {voiceError ? <span className="text-destructive">{voiceError}</span> : null}
-        </div>
-      </div>
+      )}
     </div>
   )
 }
 
-export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, showAvatar = true }: Props): React.JSX.Element {
+export function ChatThread({ roleLabel, avatarUrl, avatarRegion, showAvatar = true }: Props): React.JSX.Element {
   const messages = useChatStore((s) => s.messages)
   const streamingSegments = useChatStore((s) => s.streamingSegments)
   const roleId = useRoleStore((s) => s.activeId)
@@ -190,7 +224,35 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
   const renderedMessages = isStreaming && messages[messages.length - 1]?.role === 'assistant'
     ? messages.slice(0, -1)
     : messages
-  const empty = renderedMessages.length === 0 && !visible
+
+  const rows = renderedMessages
+    .map((raw, index) => {
+      const message = raw as ChatMessage
+      const original = messageText(message)
+      const translation = message.role === 'assistant' && message.translation ? message.translation.trim() : ''
+      const text =
+        message.role === 'assistant'
+          ? translation && subtitleMode === 'translated'
+            ? translation
+            : translation && subtitleMode === 'bilingual'
+              ? `${original}\n${translation}`
+              : subtitle(original)
+          : original
+      return {
+        key: String(message.dbId ?? message.clientId ?? `${message.role}-${index}`),
+        message,
+        text,
+        images: messageImages(message),
+      }
+    })
+    .filter((row) => row.text || row.images.length > 0)
+
+  const slots = layoutThread([
+    ...rows.map((row) => ({ role: row.message.role, ts: row.message.ts ?? null })),
+    ...(visible ? [{ role: 'assistant', ts: null }] : []),
+  ])
+  const pendingSlot = visible ? slots[slots.length - 1] : null
+  const empty = rows.length === 0 && !visible
 
   React.useEffect(() => {
     const el = scrollRef.current
@@ -225,69 +287,54 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
 
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col">
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
-      >
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+      <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+        <div className="mx-auto flex w-full max-w-3xl flex-col">
           {empty ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 py-16 text-center">
+            <div className="flex flex-col items-center justify-center gap-1.5 py-20 text-center">
               <p className="text-sm">还没有消息</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">说第一句话，开始和{roleLabel}对话。</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">说第一句话，开始和{roleLabel}聊天。</p>
             </div>
           ) : (
-            renderedMessages.map((message, index) => {
-              const raw = messageText(message as ChatMessage)
-              const persistedTranslation =
-                message.role === 'assistant' && message.translation
-                  ? message.translation.trim()
-                  : ''
-              const text =
-                message.role === 'assistant'
-                  ? persistedTranslation && subtitleMode === 'translated'
-                    ? persistedTranslation
-                    : persistedTranslation && subtitleMode === 'bilingual'
-                      ? `${raw}\n${persistedTranslation}`
-                      : subtitle(raw)
-                  : raw
-              const images = messageImages(message as ChatMessage)
-              if (!text && images.length === 0) return null
-              const bubbleKey = String(message.dbId ?? message.clientId ?? `${message.role}-${index}`)
+            rows.map((row, index) => {
+              const slot = slots[index] ?? { divider: null, continued: false }
               return (
-                <MessageRow
-                  key={bubbleKey}
-                  bubbleKey={bubbleKey}
-                  roleId={roleId}
-                  message={message as ChatMessage}
-                  text={text}
-                  images={images}
-                  time={formatPreviewTime(message.ts ?? null)}
-                  roleLabel={roleLabel}
-                  avatarUrl={avatarUrl}
-                  avatarRegion={avatarRegion}
-                  roleColor={roleColor}
-                  isUser={message.role === 'user'}
-                  showAvatar={showAvatar}
-                />
+                <React.Fragment key={row.key}>
+                  {slot.divider ? (
+                    <div className="py-4 text-center text-xs tabular-nums text-faint">{slot.divider}</div>
+                  ) : null}
+                  <MessageRow
+                    bubbleKey={row.key}
+                    roleId={roleId}
+                    message={row.message}
+                    text={row.text}
+                    images={row.images}
+                    roleLabel={roleLabel}
+                    avatarUrl={avatarUrl}
+                    avatarRegion={avatarRegion}
+                    isUser={row.message.role === 'user'}
+                    showAvatar={showAvatar}
+                    continued={slot.continued}
+                    afterDivider={Boolean(slot.divider)}
+                  />
+                </React.Fragment>
               )
             })
           )}
-          {visible ? (
+          {visible && pendingSlot ? (
             <div aria-live="polite">
               <MessageRow
                 bubbleKey="streaming-pending"
                 roleId={roleId}
                 text={visible}
                 images={[]}
-                time=""
                 roleLabel={roleLabel}
                 avatarUrl={avatarUrl}
                 avatarRegion={avatarRegion}
-                roleColor={roleColor}
                 isUser={false}
                 pending
                 showAvatar={showAvatar}
+                continued={pendingSlot.continued}
+                afterDivider={false}
               />
             </div>
           ) : null}
@@ -297,7 +344,7 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, roleColor, show
         <button
           type="button"
           onClick={jumpToLatest}
-          className="edge absolute bottom-3 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full bg-card px-3 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-popover px-3.5 text-xs text-muted-foreground shadow-lg shadow-black/40 transition-colors hover:text-foreground"
         >
           <ArrowDown className="size-3" />
           回到最新

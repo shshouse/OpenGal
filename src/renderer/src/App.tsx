@@ -1,14 +1,16 @@
 import * as React from 'react'
-import { Moon, PanelRightClose, PanelRightOpen, Pause, Play, Plus, Trash2 } from 'lucide-react'
+import { PanelRightClose, PanelRightOpen, Play, Plus } from 'lucide-react'
 import { getErrorMessage } from '@shared/app/errors'
 import { isRoleRunning } from '@shared/role/runtime'
 import { normalizeSettingsTab, type AppViewName } from '@shared/ui/uiState'
 import type { AppConfig, Live2DModelConfig, RoleMode } from '@shared/types'
 import { ChatComposerBar } from '@/features/chat/ChatComposerBar'
+import { ChatHeaderMenu } from '@/features/chat/ChatHeaderMenu'
 import { ChatThread } from '@/features/chat/ChatThread'
-import { ContextUsageIndicator } from '@/features/chat/ContextUsageIndicator'
 import { LogsPanel } from '@/features/logs/LogsPanel'
+import { RoleAvatar } from '@/features/role/RoleAvatar'
 import { RoleCreatorPanel } from '@/features/role/RoleCreatorPanel'
+import { useRoleAccent } from '@/features/role/useRoleAccent'
 import { MainHeader } from '@/shell/MainHeader'
 import { NavRail } from '@/shell/NavRail'
 import { SecondarySidebar } from '@/shell/SecondarySidebar'
@@ -393,9 +395,21 @@ export default function App(): React.JSX.Element {
     avatarSource && activeCard && avatarSource.roleId === activeCard.id
       ? avatarSource.url
       : resolveRoleAvatarSrc(activeCard, avatarUrl ?? cachedActiveAvatar)
+  const chatAvatarUrl =
+    activeCard?.performance.avatar && avatarSource?.roleId === activeCard.id ? avatarSource.url : resolvedAvatarUrl
+  const roleAccent = useRoleAccent(activeCard?.color, resolvedAvatarUrl)
+  const statusText = !activeRunning
+    ? '休息中'
+    : liveActivity || (activeMode === 'life' && lifePaused ? '自主生活已暂停' : '在线')
+  const toggleLifePaused = (): void => {
+    if (activeCard) void window.opengal.runtime?.setLifePaused?.(activeCard.id, !lifePaused)
+  }
 
   return (
-    <div className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground">
+    <div
+      className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground"
+      style={roleAccent ? ({ '--role': roleAccent } as React.CSSProperties) : undefined}
+    >
       <NavRail
         view={view}
         onNavigate={setView}
@@ -433,120 +447,93 @@ export default function App(): React.JSX.Element {
           </div>
         ) : null}
 
-        <div className={view === 'chat' ? 'flex h-full min-w-0 flex-1 flex-col' : 'hidden'}>
+        <div className={view === 'chat' ? 'relative isolate flex h-full min-w-0 flex-1 flex-col' : 'hidden'}>
           {activeCard ? (
             <>
+              <div className="role-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-72" aria-hidden />
               <MainHeader
                 reserveWindowControls={reserveMainControls}
                 actions={
                   <>
-                    <div className="flex rounded-md border bg-background p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => void switchRoleMode('agent')}
-                        className={cn(
-                          'rounded px-2 py-0.5 text-xs font-medium transition-colors',
-                          activeMode === 'agent'
-                            ? 'bg-brand text-brand-foreground'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        Agent
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void switchRoleMode('life')}
-                        className={cn(
-                          'rounded px-2 py-0.5 text-xs font-medium transition-colors',
-                          activeMode === 'life'
-                            ? 'bg-brand text-brand-foreground'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        Life
-                      </button>
+                    <div className="flex rounded-lg bg-secondary p-0.5">
+                      {(['agent', 'life'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => void switchRoleMode(mode)}
+                          aria-pressed={activeMode === mode}
+                          className={cn(
+                            'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                            activeMode === mode
+                              ? 'bg-accent text-foreground shadow-sm shadow-black/40'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          {mode === 'agent' ? 'Agent' : 'Life'}
+                        </button>
+                      ))}
                     </div>
 
-                    {activeRunning && activeMode === 'life' ? (
+                    {!activeRunning ? (
                       <Button
                         type="button"
-                        variant="ghost"
                         size="sm"
-                        onClick={() =>
-                          void window.opengal.runtime?.setLifePaused?.(activeCard.id, !lifePaused)
-                        }
-                        title={lifePaused ? '开始自主生活' : '暂停自主循环'}
-                        className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                        onClick={() => void toggleRunningFor(activeCard.id)}
+                        className="h-8 rounded-lg bg-role px-3 text-xs text-background hover:bg-role/90"
                       >
-                        {lifePaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-                        {lifePaused ? '继续' : '暂停'}
+                        <Play className="size-3.5 fill-current" />
+                        唤醒
                       </Button>
                     ) : null}
 
-                    <Button
+                    <button
                       type="button"
-                      variant={activeRunning ? 'outline' : 'default'}
-                      size="sm"
-                      onClick={() => void toggleRunningFor(activeCard.id)}
-                      className="h-7 px-2 text-xs"
-                    >
-                      {activeRunning ? <Moon className="size-3.5" /> : <Play className="size-3.5" />}
-                      {activeRunning ? '休息' : '唤醒'}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => useChatStore.getState().clear()}
-                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      <Trash2 className="size-3.5" />
-                      清空
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
                       onClick={toggleStage}
-                      title={stageOpen ? '收起角色立绘' : '展开角色立绘'}
-                      aria-label={stageOpen ? '收起角色立绘' : '展开角色立绘'}
-                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      {stageOpen ? (
-                        <PanelRightClose className="size-3.5" />
-                      ) : (
-                        <PanelRightOpen className="size-3.5" />
+                      title={stageOpen ? '收起立绘' : '展开立绘'}
+                      aria-label={stageOpen ? '收起立绘' : '展开立绘'}
+                      className={cn(
+                        'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
+                        stageOpen && 'text-foreground',
                       )}
-                      立绘
-                    </Button>
+                    >
+                      {stageOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+                    </button>
+
+                    <ChatHeaderMenu
+                      running={activeRunning}
+                      lifeMode={activeMode === 'life'}
+                      lifePaused={lifePaused}
+                      onToggleRunning={() => void toggleRunningFor(activeCard.id)}
+                      onToggleLifePaused={toggleLifePaused}
+                      onClear={() => useChatStore.getState().clear()}
+                    />
                   </>
                 }
               >
-                <h1 className="truncate text-sm font-semibold">{activeLabel}</h1>
-                <ContextUsageIndicator />
-                <span className="hidden truncate text-xs text-muted-foreground xl:inline">
-                  {!activeRunning
-                    ? '休息中'
-                    : liveActivity || (activeMode === 'life' && lifePaused ? '自主循环已暂停' : '')}
-                </span>
+                <RoleAvatar
+                  src={chatAvatarUrl}
+                  region={activeCard.performance.avatar}
+                  label={activeLabel}
+                  className="size-8 bg-role/15 text-[13px] font-medium text-role"
+                />
+                <div className="min-w-0 leading-tight">
+                  <h1 className="truncate text-[15px] font-semibold">{activeLabel}</h1>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className={cn('size-1.5 shrink-0 rounded-full', activeRunning ? 'bg-online' : 'bg-faint')} />
+                    <span className="truncate">{statusText}</span>
+                  </p>
+                </div>
               </MainHeader>
 
               <div className="min-h-0 flex-1">
                 <ChatThread
                   roleLabel={activeLabel}
-                  avatarUrl={
-                    activeCard.performance.avatar && avatarSource?.roleId === activeCard.id
-                      ? avatarSource.url
-                      : resolvedAvatarUrl
-                  }
+                  avatarUrl={chatAvatarUrl}
                   avatarRegion={activeCard.performance.avatar}
-                  roleColor={activeCard.color}
                 />
               </div>
-              <div className="shrink-0 border-t bg-background px-4 py-3">
-                <div className="mx-auto w-full max-w-[820px]">
+              <div className="shrink-0 px-5 pb-4 pt-1">
+                <div className="mx-auto w-full max-w-[800px]">
                   <ChatComposerBar />
                 </div>
               </div>
@@ -664,11 +651,7 @@ export default function App(): React.JSX.Element {
           }}
           onSwitchMode={(mode) => void switchRoleMode(mode)}
           onToggleRunning={(roleId) => void toggleRunningFor(roleId)}
-          onToggleLifePaused={() => {
-            if (activeCard) {
-              void window.opengal.runtime?.setLifePaused?.(activeCard.id, !lifePaused)
-            }
-          }}
+          onToggleLifePaused={toggleLifePaused}
           onSetOutfit={(roleId, outfitId) => void useRoleStore.getState().setOutfit(roleId, outfitId)}
         />
       ) : null}

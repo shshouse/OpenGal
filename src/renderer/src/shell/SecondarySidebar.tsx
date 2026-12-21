@@ -45,7 +45,7 @@ export function SecondarySidebar({
   return (
     <aside
       aria-label="二级导航"
-      className="flex h-full w-60 shrink-0 flex-col border-r bg-muted/35 lg:w-64"
+      className="flex h-full w-64 shrink-0 flex-col bg-sidebar lg:w-[272px]"
     >
       {view === 'role' || view === 'home' ? (
         <RoleSecondaryPanel

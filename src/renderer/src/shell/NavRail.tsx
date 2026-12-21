@@ -56,8 +56,8 @@ function RailButton({
       aria-current={active ? 'page' : undefined}
       style={NO_DRAG}
       className={cn(
-        'relative flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors',
-        active ? 'bg-brand/15 text-brand' : 'hover:bg-accent hover:text-foreground',
+        'relative flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors',
+        active ? 'bg-secondary text-foreground' : 'text-faint hover:bg-secondary hover:text-foreground',
       )}
     >
       <Icon className="size-[18px]" />
@@ -104,7 +104,7 @@ export function NavRail({
     <nav
       aria-label="主导航"
       style={DRAG}
-      className="flex h-full w-14 shrink-0 select-none flex-col items-center border-r bg-card py-3"
+      className="flex h-full w-[60px] shrink-0 select-none flex-col items-center bg-rail py-3"
     >
       <div className="mb-3" style={NO_DRAG}>
         {activeRole ? (
@@ -113,18 +113,18 @@ export function NavRail({
             onClick={() => onNavigate(view === 'role' || view === 'home' ? 'chat' : 'role')}
             title={`${activeLabel} · ${activeRunning ? '运行中' : '休息中'}`}
             aria-label={activeLabel}
-            className="relative flex size-9 items-center justify-center overflow-visible rounded-md border bg-background transition-colors hover:border-brand"
+            className="relative flex size-9 items-center justify-center overflow-visible rounded-full transition-opacity hover:opacity-85"
           >
             <RoleAvatar
               src={avatarSrc}
               region={activeRole.performance.avatar}
               label={activeLabel}
-              className="size-full rounded-md text-xs font-medium"
+              className="size-full bg-role/15 text-xs font-medium text-role"
             />
             <span
               className={cn(
-                'absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card',
-                activeRunning ? 'bg-brand' : 'bg-muted-foreground/45',
+                'absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-rail',
+                activeRunning ? 'bg-online' : 'bg-faint',
               )}
             />
           </button>
@@ -134,7 +134,7 @@ export function NavRail({
             onClick={() => onNavigate('create')}
             title="新建角色"
             aria-label="新建角色"
-            className="flex size-9 items-center justify-center rounded-md border border-dashed text-muted-foreground transition-colors hover:border-brand hover:text-foreground"
+            className="flex size-9 items-center justify-center rounded-full border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
           >
             <Plus className="size-4" />
           </button>
