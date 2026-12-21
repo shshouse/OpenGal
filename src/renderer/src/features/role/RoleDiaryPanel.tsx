@@ -57,9 +57,9 @@ export function RoleDiaryPanel({ role }: Props): React.JSX.Element {
       </div>
 
       {loading ? (
-        <div className="h-28 rounded-lg border bg-card/50" />
+        <div className="h-28 rounded-xl bg-card/60" />
       ) : entries.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border bg-card px-6 py-12 text-center">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-card px-6 py-14 text-center">
           <BookOpen className="size-5 text-muted-foreground" />
           <p className="text-sm font-medium">还没有日记</p>
           <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
@@ -69,12 +69,12 @@ export function RoleDiaryPanel({ role }: Props): React.JSX.Element {
       ) : (
         <div className="flex flex-col gap-4">
           {entries.map((entry) => (
-            <article key={entry.id} className="rounded-xl border bg-card p-5">
-              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-3">
+            <article key={entry.id} className="rounded-xl bg-card p-5">
+              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/50 pb-3">
                 <h3 className="text-sm font-semibold">{entry.title || '无题随笔'}</h3>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                <div className="flex items-center gap-2 text-xs text-faint tabular-nums">
                   {entry.mood ? (
-                    <span className="rounded border bg-background px-1.5 py-0.5">
+                    <span className="rounded-md bg-secondary px-2 py-0.5 text-muted-foreground">
                       {MOOD_LABELS[entry.mood] ?? entry.mood}
                     </span>
                   ) : null}

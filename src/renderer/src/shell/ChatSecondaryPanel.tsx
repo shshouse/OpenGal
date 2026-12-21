@@ -136,7 +136,7 @@ export function ChatSecondaryPanel({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索"
             aria-label="搜索角色或消息"
-            className="h-9 rounded-lg border-0 bg-secondary pl-9 text-[13px] placeholder:text-faint"
+            className="h-9 rounded-lg bg-secondary pl-9 text-[13px] ring-0 placeholder:text-faint focus-visible:ring-1 focus-visible:ring-white/15"
           />
         </div>
       </div>

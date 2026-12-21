@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, Eye, ThumbsUp, User, Package } from 'lucide-react'
+import { Download, Eye, Package, ThumbsUp, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { MarketMod } from '@shared/types'
 import { formatFileSize, formatNumber } from './format'
@@ -9,10 +9,6 @@ interface ModCardProps {
   onGet: (mod: MarketMod) => void
   onOpen: (mod: MarketMod) => void
 }
-
-
-
-
 
 export function ModCard({ mod, onGet, onOpen }: ModCardProps) {
   const [imageError, setImageError] = useState(false)
@@ -25,75 +21,73 @@ export function ModCard({ mod, onGet, onOpen }: ModCardProps) {
 
   return (
     <article
-      className="flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors duration-200 hover:border-foreground/30"
+      className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl bg-card transition-colors hover:bg-secondary/90"
       onClick={() => onOpen(mod)}
     >
-      <div className="relative h-44 overflow-hidden bg-muted">
+      <div className="relative h-44 overflow-hidden bg-sidebar">
         {mod.media?.thumbnail_url && !imageError ? (
           <img
             src={mod.media.thumbnail_url}
             alt={mod.title}
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-contain"
+            className="absolute inset-0 h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
             onError={() => setImageError(true)}
           />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+          <div className="absolute inset-0 flex items-center justify-center text-faint">
             <Package className="size-7" />
           </div>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-2.5">
+      <div className="flex flex-1 flex-col p-3.5">
         <h3 className="line-clamp-1 text-sm font-semibold text-foreground">{mod.title}</h3>
 
-        <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="flex items-center gap-0.5">
+        <div className="mt-1.5 flex items-center gap-2.5 text-xs tabular-nums text-faint">
+          <span className="flex items-center gap-1">
             <Eye className="size-3" />
             {formatNumber(mod.view_count ?? 0)}
           </span>
-          <span className="flex items-center gap-0.5">
+          <span className="flex items-center gap-1">
             <Download className="size-3" />
             {formatNumber(mod.download_count ?? 0)}
           </span>
           {(mod.like_count ?? 0) > 0 && (
-            <span className="flex items-center gap-0.5">
+            <span className="flex items-center gap-1">
               <ThumbsUp className="size-3" />
               {formatNumber(mod.like_count)}
             </span>
           )}
-          <span className="ml-auto shrink-0 font-medium text-foreground/80">{fileSizeLabel}</span>
+          <span className="ml-auto shrink-0 text-muted-foreground">{fileSizeLabel}</span>
         </div>
 
-        <div className="mt-1.5 flex min-h-4 items-center gap-1.5">
+        <div className="mt-2 flex min-h-4 items-center gap-1.5">
           {mod.author?.avatar_url ? (
             <img src={mod.author.avatar_url} alt={mod.author.username || 'Author'} className="size-4 rounded-full" />
           ) : (
-            <User className="size-3.5 text-muted-foreground" />
+            <User className="size-3.5 text-faint" />
           )}
           {mod.source_info?.source_type === 'repost' && (
-            <span className="text-xs text-muted-foreground/60">上传者</span>
+            <span className="text-xs text-faint">上传者</span>
           )}
           <span className="truncate text-xs text-muted-foreground">{mod.author?.username || '匿名'}</span>
           {mod.source_info?.source_type === 'original' && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-emerald-500">原创</span>
+            <span className="inline-flex shrink-0 text-xs text-emerald-400">原创</span>
           )}
           {mod.source_info?.source_type === 'repost' && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-amber-500">转载</span>
+            <span className="inline-flex shrink-0 text-xs text-amber-400">转载</span>
           )}
         </div>
 
-        <div className="mt-auto flex items-center gap-2 pt-2">
-          <span className="max-w-[7rem] truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+          <span className="max-w-[7rem] truncate rounded-md bg-background/60 px-2 py-0.5 text-xs text-muted-foreground">
             {mod.category?.name || '未分类'}
           </span>
-        </div>
-
-        <div className="flex items-center gap-2 pt-2">
           <Button
             type="button"
+            variant="secondary"
             size="sm"
-            className="h-7 flex-1 gap-1 text-xs"
+            className="h-7 gap-1 px-2.5 text-xs group-hover:bg-accent"
             onClick={(e) => {
               e.stopPropagation()
               onGet(mod)

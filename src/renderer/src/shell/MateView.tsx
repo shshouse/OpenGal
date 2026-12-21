@@ -3,6 +3,7 @@ import { LayoutGrid, Lock, MessageSquareText, Moon, Pause, Play, Trash2, Unlock,
 import type { Live2DModelConfig, RoleMode } from '@shared/types'
 import { isRoleRunning } from '@shared/role/runtime'
 import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
 import { ChatComposerBar } from '@/features/chat/ChatComposerBar'
 import { ChatThread } from '@/features/chat/ChatThread'
 import { RoleStageCanvas } from '@/stage/RoleStageCanvas'
@@ -280,8 +281,8 @@ export default function MateView(): React.JSX.Element {
       }}
     >
       {drawerOpen ? (
-        <aside className="flex h-full w-[332px] shrink-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground edge-float">
-          <header className="flex h-11 shrink-0 items-center justify-between border-b px-3">
+        <aside className="flex h-full w-[332px] shrink-0 flex-col overflow-hidden rounded-2xl bg-background/95 text-foreground shadow-2xl shadow-black/60 ring-1 ring-white/[0.08]">
+          <header className="flex h-11 shrink-0 items-center justify-between border-b border-border/50 px-3.5">
             <span className="truncate text-xs font-medium">{roleLabel} · 对话记录</span>
             <div className="flex items-center gap-1">
               <Button
@@ -321,29 +322,31 @@ export default function MateView(): React.JSX.Element {
             if (locked && !drawerOpen) window.opengal.mate.setIgnoreMouse(true)
           }}
           className={cn(
-            'z-20 flex items-center justify-between gap-1.5 rounded-xl border bg-popover/95 px-2.5 py-1.5 text-popover-foreground transition-opacity edge-float',
+            'z-20 flex items-center justify-between gap-1.5 rounded-xl bg-popover/95 px-2.5 py-1.5 text-popover-foreground shadow-xl shadow-black/50 ring-1 ring-white/[0.08] transition-opacity',
             controlsHovered || drawerOpen || !activeRole ? 'opacity-100' : 'opacity-0 focus-within:opacity-100',
           )}
         >
           <div className="flex min-w-0 items-center gap-1.5">
             {roles.length > 1 ? (
-              <select
-                value={activeId ?? ''}
-                onChange={(e) => {
-                  const id = e.target.value
-                  if (id) {
-                    void useRoleStore.getState().setActive(id)
-                  }
-                }}
-                aria-label="切换当前角色"
-                className="max-w-[112px] truncate rounded-md border bg-background px-1.5 py-1 text-xs text-foreground"
-              >
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.displayName ?? r.name}
-                  </option>
-                ))}
-              </select>
+              <div className="w-[116px] shrink-0">
+                <NativeSelect
+                  value={activeId ?? ''}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    if (id) {
+                      void useRoleStore.getState().setActive(id)
+                    }
+                  }}
+                  aria-label="切换当前角色"
+                  className="h-7 rounded-md pl-2 pr-6 text-xs"
+                >
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.displayName ?? r.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
             ) : (
               <span className="max-w-[112px] truncate px-1 text-xs font-medium">{roleLabel}</span>
             )}
@@ -354,9 +357,9 @@ export default function MateView(): React.JSX.Element {
                 onClick={() => void toggleMode()}
                 title="切换 Agent 与 Life 模式"
                 className={cn(
-                  'rounded-md border px-2 py-0.5 text-xs font-medium transition-colors',
+                  'rounded-md px-2 py-0.5 text-xs font-medium transition-colors',
                   currentMode === 'life'
-                    ? 'border-brand/40 bg-brand/15 text-foreground'
+                    ? 'bg-accent text-foreground'
                     : 'bg-secondary text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -369,7 +372,7 @@ export default function MateView(): React.JSX.Element {
                 type="button"
                 onClick={() => void window.opengal.runtime.setLifePaused(activeRole.id, !lifePaused)}
                 title={lifePaused ? '开始自主生活循环' : '暂停自主生活循环'}
-                className="flex items-center gap-1 rounded-md border bg-background px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+                className="flex items-center gap-1 rounded-md bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 {lifePaused ? <Play className="size-3" /> : <Pause className="size-3" />}
                 <span>{lifePaused ? '开始' : '暂停'}</span>
@@ -386,7 +389,7 @@ export default function MateView(): React.JSX.Element {
               aria-pressed={locked}
               title={locked ? '已锁定（点击解锁拖动与缩放）' : '锁定位置与大小并开启点击穿透'}
               aria-label={locked ? '解锁桌面模式' : '锁定桌面模式'}
-              className={cn('size-7', locked && 'bg-brand/15 text-brand')}
+              className={cn('size-7', locked && 'bg-accent text-foreground')}
             >
               {locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
             </Button>
@@ -449,13 +452,13 @@ export default function MateView(): React.JSX.Element {
 
           {zoomLabel ? (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex justify-center">
-              <span className="rounded-full border bg-popover/95 px-2.5 py-0.5 text-xs font-medium tabular-nums text-foreground edge-float">
+              <span className="rounded-full bg-popover/95 px-2.5 py-0.5 text-xs font-medium tabular-nums text-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08]">
                 {zoomLabel}
               </span>
             </div>
           ) : controlsHovered && running && liveActivity ? (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
-              <span className="max-w-full truncate rounded-full border bg-popover/90 px-2.5 py-0.5 text-xs text-muted-foreground edge-float">
+              <span className="max-w-full truncate rounded-full bg-popover/90 px-2.5 py-0.5 text-xs text-muted-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08]">
                 {liveActivity}
               </span>
             </div>
@@ -463,7 +466,7 @@ export default function MateView(): React.JSX.Element {
 
           {subtitleLine ? (
             <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10">
-              <div className="rounded-xl border bg-popover/95 px-3 py-2 text-xs leading-relaxed text-popover-foreground edge-float">
+              <div className="rounded-xl bg-popover/95 px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-xl shadow-black/50 ring-1 ring-white/[0.08]">
                 <p className="line-clamp-4 whitespace-pre-wrap break-words">{subtitleLine}</p>
               </div>
             </div>

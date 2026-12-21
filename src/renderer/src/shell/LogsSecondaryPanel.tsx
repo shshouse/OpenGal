@@ -34,30 +34,8 @@ export function LogsSecondaryPanel(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
-      >
-        <div className="relative min-w-0 flex-1" style={NO_DRAG}>
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索日志"
-            aria-label="搜索日志"
-            className="h-7 bg-background/70 pl-7 pr-6 text-xs"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="清除搜索"
-              className="absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3" />
-            </button>
-          ) : null}
-        </div>
+      <div style={DRAG} className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2.5">
+        <span className="text-[15px] font-semibold">运行日志</span>
         {hasActiveFilter ? (
           <button
             type="button"
@@ -65,22 +43,45 @@ export function LogsSecondaryPanel(): React.JSX.Element {
             title="重置筛选"
             aria-label="重置筛选"
             style={NO_DRAG}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
           >
-            <RotateCcw className="size-3.5" />
+            <RotateCcw className="size-4" />
           </button>
         ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
+      <div className="shrink-0 px-3 pb-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索日志"
+            aria-label="搜索日志"
+            className="h-9 rounded-lg bg-secondary pl-9 pr-8 text-[13px] ring-0 placeholder:text-faint focus-visible:ring-1 focus-visible:ring-white/15"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="清除搜索"
+              className="absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-3 pt-1">
         <section>
-          <div className="mb-1 flex items-center justify-between px-2">
-            <span className="text-xs font-medium text-muted-foreground">级别</span>
+          <div className="mb-1.5 flex items-center justify-between px-2.5">
+            <span className="text-xs font-medium text-faint">级别</span>
             {!allLevelsOn ? (
               <button
                 type="button"
                 onClick={selectAllLevels}
-                className="text-xs text-brand hover:underline"
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
               >
                 全选
               </button>
@@ -96,20 +97,20 @@ export function LogsSecondaryPanel(): React.JSX.Element {
                   type="button"
                   onClick={() => toggleLevel(level)}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                    'flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                     active
-                      ? 'bg-accent text-foreground'
-                      : 'text-muted-foreground/60 hover:bg-accent/50 hover:text-muted-foreground',
+                      ? 'bg-secondary text-foreground'
+                      : 'text-faint hover:bg-secondary/50 hover:text-muted-foreground',
                   )}
                 >
                   <span
                     className={cn(
                       'size-1.5 shrink-0 rounded-full',
-                      active ? meta.dot : 'bg-muted-foreground/25',
+                      active ? meta.dot : 'bg-faint/40',
                     )}
                   />
                   <span className="flex-1">{meta.label}</span>
-                  <span className="tabular-nums text-muted-foreground">{counts[level]}</span>
+                  <span className="text-xs tabular-nums text-faint">{counts[level]}</span>
                 </button>
               )
             })}
@@ -117,20 +118,20 @@ export function LogsSecondaryPanel(): React.JSX.Element {
         </section>
 
         <section>
-          <div className="mb-1 px-2 text-xs font-medium text-muted-foreground">来源</div>
+          <div className="mb-1.5 px-2.5 text-xs font-medium text-faint">来源</div>
           <div className="space-y-0.5">
             <button
               type="button"
               onClick={() => setSource(ALL_SOURCES)}
               className={cn(
-                'flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                'flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                 source === ALL_SOURCES
-                  ? 'bg-accent font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                  ? 'bg-secondary font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
               )}
             >
               <span>全部来源</span>
-              <span className="tabular-nums text-muted-foreground">{entries.length}</span>
+              <span className="text-xs tabular-nums text-faint">{entries.length}</span>
             </button>
             {sources.map(([name, count]) => (
               <button
@@ -138,14 +139,14 @@ export function LogsSecondaryPanel(): React.JSX.Element {
                 type="button"
                 onClick={() => setSource(name)}
                 className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                  'flex w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                   source === name
-                    ? 'bg-accent font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                    ? 'bg-secondary font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
                 )}
               >
                 <span className="truncate">{name}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
+                <span className="shrink-0 text-xs tabular-nums text-faint">{count}</span>
               </button>
             ))}
           </div>

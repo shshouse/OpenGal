@@ -100,7 +100,7 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
         </p>
       </div>
 
-      <div className="space-y-3 border-t pt-4">
+      <div className="space-y-3 border-t border-border/50 pt-5">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Gamepad2 className="size-4" /> 游戏模式
         </div>
@@ -141,16 +141,16 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
             <Plus className="size-3.5" />
           </Button>
         </div>
-        <div className="rounded-lg border">
+        <div className="divide-y divide-border/50 rounded-xl bg-card">
           {games.length === 0 ? (
-            <div className="p-4 text-center text-xs text-muted-foreground">
+            <div className="p-5 text-center text-xs text-muted-foreground">
               暂无游戏，添加关键词后生效
             </div>
           ) : (
             games.map((g) => (
               <div
                 key={g}
-                className="flex items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0"
+                className="flex items-center gap-2 px-3.5 py-2.5 text-sm"
               >
                 <span className="flex-1 truncate">{g}</span>
                 <button
@@ -167,7 +167,7 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
         </div>
       </div>
 
-      <div className="space-y-3 border-t pt-4">
+      <div className="space-y-3 border-t border-border/50 pt-5">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Globe className="size-4" /> 联网搜索
         </div>
@@ -199,7 +199,7 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
         </div>
       </div>
 
-      <div className="space-y-3 border-t pt-4">
+      <div className="space-y-3 border-t border-border/50 pt-5">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <FolderOpen className="size-4" /> 文件搜索目录
         </div>
@@ -231,11 +231,11 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
           </Button>
         </div>
         {fileDirs.length > 0 && (
-          <div className="rounded-lg border">
+          <div className="divide-y divide-border/50 rounded-xl bg-card">
             {fileDirs.map((d) => (
               <div
                 key={d}
-                className="flex items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0"
+                className="flex items-center gap-2 px-3.5 py-2.5 text-sm"
               >
                 <span className="flex-1 truncate">{d}</span>
                 <button
@@ -252,12 +252,12 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
         )}
       </div>
 
-      <div className="space-y-3 border-t pt-4">
+      <div className="space-y-3 border-t border-border/50 pt-5">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <HardDrive className="size-4" /> 存储
         </div>
         {usage ? (
-          <div className="rounded-lg border text-xs">
+          <div className="divide-y divide-border/50 rounded-xl bg-card text-xs">
             {([
               ['记忆', usage.memory],
               ['角色素材', usage.roles],
@@ -266,12 +266,12 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
               ['设置与偏好', usage.preferences],
               ['备份', usage.backups],
             ] as const).map(([label, bytes]) => (
-              <div key={label} className="flex items-center justify-between border-b px-3 py-2 last:border-b-0">
+              <div key={label} className="flex items-center justify-between px-3.5 py-2.5">
                 <span className="text-muted-foreground">{label}</span>
                 <span className="tabular-nums">{formatBytes(bytes)}</span>
               </div>
             ))}
-            <div className="flex items-center justify-between px-3 py-2 font-medium">
+            <div className="flex items-center justify-between px-3.5 py-2.5 font-medium">
               <span>合计</span>
               <span className="tabular-nums">{formatBytes(usage.total)}</span>
             </div>
@@ -297,7 +297,7 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t pt-4">
+      <div className="flex items-center gap-2 border-t border-border/50 pt-5">
         <Button onClick={handleSave} disabled={saving} size="sm">
           {saving ? '保存中...' : '保存'}
         </Button>

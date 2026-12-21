@@ -30,7 +30,7 @@ export function MicButton() {
           title={error || (applying ? '正在应用语音设置，点击可停止' : running ? '停止语音输入' : '语音输入')}
           className={cn(
             'size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground',
-            running && 'bg-role text-background hover:bg-role/90 hover:text-background',
+            running && 'bg-foreground text-background hover:bg-foreground/90 hover:text-background',
             error && 'text-destructive',
           )}
         >

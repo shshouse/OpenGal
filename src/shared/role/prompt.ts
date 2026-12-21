@@ -118,9 +118,9 @@ export function buildSystemPrompt(
   if (persona.personality?.trim()) lines.push(`性格：${persona.personality}`)
   if (card.language) {
     const label = speechLanguageLabel(card.language)
-    const fixed = label ? `说话语言固定为${label}` : `说话语言固定为 ${card.language}`
+    const preferred = label ? `${label}（${card.language}）` : card.language
     lines.push(
-      `角色的台词必须使用 ${card.language} 语言：${fixed}，不随对方输入语言改变；只输出角色原文，不附翻译。示例只演示标签格式，不能覆盖这条规则。`,
+      `默认说话语言为${preferred}：日常对话不要仅因对方输入了其他语言就自动切换；但如果对方明确要求你换用其他语言说话，应配合切换到对方要求的语言（优先于角色规则中的语言限定）。只输出角色原文，不附翻译；示例只演示标签格式，不覆盖本规则。`,
     )
   }
   if (persona.scenario?.trim()) lines.push(`场景：${persona.scenario}`)

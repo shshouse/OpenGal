@@ -78,7 +78,7 @@ function Toggle({ on, onClick, title }: { on: boolean; onClick: () => void; titl
       title={title}
       onClick={onClick}
       className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-        on ? 'bg-emerald-500' : 'bg-muted-foreground/30 hover:bg-muted-foreground/50'
+        on ? 'bg-online' : 'bg-secondary hover:bg-accent'
       }`}
     >
       <span
@@ -321,16 +321,15 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
         </Button>
       )}
 
-      {/* 编辑对话框 */}
       {editorOpen && (
-        <div className="rounded-lg border bg-card">
-          <div className="flex items-center justify-between border-b px-5 py-3">
+        <div className="rounded-xl bg-card">
+          <div className="flex items-center justify-between border-b border-border/50 px-5 py-3.5">
             <h4 className="text-sm font-semibold">
               {editingId === 'new' ? '添加自定义模型' : editingId === 'custom' ? '自定义模型' : '编辑模型'}
             </h4>
             <button
               type="button"
-              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               onClick={() => setEditingId(null)}
             >
               <X className="size-4" />
@@ -339,12 +338,12 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
 
           <div className="space-y-4 p-5">
             {editingId === 'new' && (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {PROVIDER_TEMPLATES.map((t) => (
                   <button
                     key={t.key}
                     type="button"
-                    className="flex items-center justify-between rounded-lg border bg-background px-4 py-3 text-sm transition-colors hover:bg-accent"
+                    className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm transition-colors hover:bg-accent"
                     onClick={() => {
                       setPickedTemplate(t)
                       setForm((f) => ({
@@ -427,7 +426,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                     </span>
                     <button
                       type="button"
-                      className="text-primary hover:underline"
+                      className="text-foreground underline-offset-4 hover:underline"
                       disabled={loadingModels}
                       onClick={() => void fetchModels(form.baseURL, form.apiKey)}
                     >
@@ -441,7 +440,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                     <label className="text-xs text-muted-foreground">API 密钥</label>
                     <button
                       type="button"
-                      className="text-xs text-primary hover:underline"
+                      className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                       onClick={() => window.open('https://platform.deepseek.com/api_keys', '_blank')}
                     >
                       获取 API 密钥
@@ -475,24 +474,24 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                 </button>
 
                 {showAdvanced && (
-                  <div className="space-y-4 rounded-md border bg-background/50 p-4">
-                    <div className="space-y-1.5">
+                  <div className="space-y-4 rounded-xl bg-background/60 p-4">
+                    <div className="space-y-2">
                       <label className="text-xs text-muted-foreground">上下文窗口（Token）</label>
                       <div className="flex items-center gap-2">
-                        <div className="flex min-w-0 flex-1 items-center rounded-md border">
-                          <span className="shrink-0 border-r px-2.5 py-2 text-xs text-muted-foreground">输入</span>
+                        <div className="flex min-w-0 flex-1 items-center rounded-lg bg-secondary/85 ring-1 ring-inset ring-white/[0.06]">
+                          <span className="shrink-0 border-r border-border/50 px-2.5 py-2 text-xs text-muted-foreground">输入</span>
                           <input
-                            className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm outline-none"
+                            className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm tabular-nums outline-none"
                             value={form.contextWindow}
                             onChange={(e) => setForm((f) => ({ ...f, contextWindow: e.target.value.replace(/\D/g, '') }))}
                           />
                         </div>
-                        <div className="flex shrink-0 gap-2 text-xs">
+                        <div className="flex shrink-0 gap-2 text-xs tabular-nums">
                           {CONTEXT_PRESETS.map((v) => (
                             <button
                               key={v}
                               type="button"
-                              className={`hover:underline ${form.contextWindow === v ? 'font-semibold text-primary' : 'text-muted-foreground'}`}
+                              className={`hover:underline ${form.contextWindow === v ? 'font-semibold text-foreground' : 'text-faint hover:text-muted-foreground'}`}
                               onClick={() => setForm((f) => ({ ...f, contextWindow: v }))}
                             >
                               {Number(v) >= 1000000 ? `${Number(v) / 1000000}M` : `${Number(v) / 1000}k`}
@@ -501,20 +500,20 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <div className="flex min-w-0 flex-1 items-center rounded-md border">
-                          <span className="shrink-0 border-r px-2.5 py-2 text-xs text-muted-foreground">输出</span>
+                        <div className="flex min-w-0 flex-1 items-center rounded-lg bg-secondary/85 ring-1 ring-inset ring-white/[0.06]">
+                          <span className="shrink-0 border-r border-border/50 px-2.5 py-2 text-xs text-muted-foreground">输出</span>
                           <input
-                            className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm outline-none"
+                            className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm tabular-nums outline-none"
                             value={form.maxTokens}
                             onChange={(e) => setForm((f) => ({ ...f, maxTokens: e.target.value.replace(/\D/g, '') }))}
                           />
                         </div>
-                        <div className="flex shrink-0 gap-2 text-xs">
+                        <div className="flex shrink-0 gap-2 text-xs tabular-nums">
                           {OUTPUT_PRESETS.map((v) => (
                             <button
                               key={v}
                               type="button"
-                              className={`hover:underline ${form.maxTokens === v ? 'font-semibold text-primary' : 'text-muted-foreground'}`}
+                              className={`hover:underline ${form.maxTokens === v ? 'font-semibold text-foreground' : 'text-faint hover:text-muted-foreground'}`}
                               onClick={() => setForm((f) => ({ ...f, maxTokens: v }))}
                             >
                               {Number(v) >= 1000 ? `${Number(v) / 1000}k` : v}
@@ -594,104 +593,106 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
         </div>
       )}
 
-      {/* 模型列表 */}
       {!editorOpen && (
-        <div className="space-y-2">
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-lg border bg-muted/30 px-4 py-3 text-sm font-medium"
-            onClick={() => setBuiltinExpanded((v) => !v)}
-          >
-            {builtinExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            内置
-          </button>
-          {builtinExpanded && (
-            <div className="rounded-lg border">
-              {presets
-                .filter((p) => p.id === BUILTIN_MODEL.id)
-                .map((p) => (
-                  <div key={p.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                    <Box className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="flex-1 truncate">{p.label}</span>
-                    <span className="text-xs text-muted-foreground">{providerLabel(p.baseURL)}</span>
-                    <button
-                      type="button"
-                      title="编辑"
-                      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                      onClick={() => startEdit(p)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </button>
-                    <Toggle
-                      on={p.id === activePresetId}
-                      title={p.id === activePresetId ? '当前使用中' : p.apiKey ? '切换到此模型' : '需先填写 API Key'}
-                      onClick={() => void handleSwitch(p)}
-                    />
-                  </div>
-                ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-lg border bg-muted/30 px-4 py-3 text-sm font-medium"
-            onClick={() => setCustomExpanded((v) => !v)}
-          >
-            {customExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            自定义
-          </button>
-          {customExpanded && (
-            <div className="rounded-lg border">
-              {presets.filter((p) => p.id !== BUILTIN_MODEL.id).length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-                  暂无自定义模型，点击「添加模型」
-                </div>
-              ) : (
-                presets
-                  .filter((p) => p.id !== BUILTIN_MODEL.id)
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-xl bg-card">
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary/60"
+              onClick={() => setBuiltinExpanded((v) => !v)}
+            >
+              {builtinExpanded ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
+              内置
+            </button>
+            {builtinExpanded && (
+              <div className="divide-y divide-border/50 border-t border-border/50">
+                {presets
+                  .filter((p) => p.id === BUILTIN_MODEL.id)
                   .map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 border-b px-4 py-3 text-sm last:border-b-0">
+                    <div key={p.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                       <Box className="size-4 shrink-0 text-muted-foreground" />
-                      <span className={`min-w-0 flex-1 truncate ${p.id === activePresetId ? 'font-medium' : ''}`}>
-                        {p.label}
-                      </span>
-                      <span className="max-w-40 truncate text-xs text-muted-foreground">
-                        {providerLabel(p.baseURL)}
-                      </span>
+                      <span className="flex-1 truncate">{p.label}</span>
+                      <span className="text-xs text-muted-foreground">{providerLabel(p.baseURL)}</span>
                       <button
                         type="button"
                         title="编辑"
-                        className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                         onClick={() => startEdit(p)}
                       >
                         <Pencil className="size-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        title="删除"
-                        className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
-                        onClick={() => void handleDelete(p.id)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
                       <Toggle
                         on={p.id === activePresetId}
-                        title={p.id === activePresetId ? '当前使用中' : '切换到此模型'}
+                        title={p.id === activePresetId ? '当前使用中' : p.apiKey ? '切换到此模型' : '需先填写 API Key'}
                         onClick={() => void handleSwitch(p)}
                       />
                     </div>
-                  ))
-              )}
-            </div>
-          )}
+                  ))}
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-xl bg-card">
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary/60"
+              onClick={() => setCustomExpanded((v) => !v)}
+            >
+              {customExpanded ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
+              自定义
+            </button>
+            {customExpanded && (
+              <div className="divide-y divide-border/50 border-t border-border/50">
+                {presets.filter((p) => p.id !== BUILTIN_MODEL.id).length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-muted-foreground">
+                    暂无自定义模型，点击「添加模型」
+                  </div>
+                ) : (
+                  presets
+                    .filter((p) => p.id !== BUILTIN_MODEL.id)
+                    .map((p) => (
+                      <div key={p.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                        <Box className="size-4 shrink-0 text-muted-foreground" />
+                        <span className={`min-w-0 flex-1 truncate ${p.id === activePresetId ? 'font-medium' : ''}`}>
+                          {p.label}
+                        </span>
+                        <span className="max-w-40 truncate text-xs text-muted-foreground">
+                          {providerLabel(p.baseURL)}
+                        </span>
+                        <button
+                          type="button"
+                          title="编辑"
+                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                          onClick={() => startEdit(p)}
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="删除"
+                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-destructive"
+                          onClick={() => void handleDelete(p.id)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                        <Toggle
+                          on={p.id === activePresetId}
+                          title={p.id === activePresetId ? '当前使用中' : '切换到此模型'}
+                          onClick={() => void handleSwitch(p)}
+                        />
+                      </div>
+                    ))
+                )}
+              </div>
+            )}
+          </div>
 
           {status && <div className="text-xs text-muted-foreground">{status}</div>}
         </div>
       )}
 
-      {/* 副手模型 */}
       {!editorOpen && (
-        <div className="space-y-1.5 rounded-lg border bg-card px-4 py-3">
+        <div className="space-y-2 rounded-xl bg-card p-4">
           <label className="text-xs font-medium text-muted-foreground">副手模型</label>
           <Select
             value={config?.llmSubPresetId || 'main'}

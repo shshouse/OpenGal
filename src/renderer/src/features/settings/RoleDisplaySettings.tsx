@@ -47,7 +47,7 @@ function NumberSlider({
         step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full cursor-pointer accent-primary"
+        className="w-full cursor-pointer accent-foreground"
       />
     </div>
   )
@@ -189,7 +189,7 @@ export function RoleDisplaySettings({
         提示：也可以在右侧面板直接按住拖拽移动人物，滚轮缩放。
       </p>
 
-      <div className="flex items-center justify-between border-t pt-4">
+      <div className="flex items-center justify-between border-t border-border/50 pt-4">
         <div className="space-y-0.5">
           <div className="text-sm font-semibold">启动唤醒</div>
           <p className="text-xs text-muted-foreground">启动自检完成后，自动开口打招呼</p>

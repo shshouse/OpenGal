@@ -31,6 +31,7 @@ vi.mock('../../src/main/services/config/store', () => ({
 
 import { MainHeader } from '../../src/renderer/src/shell/MainHeader'
 import { WindowControls } from '../../src/renderer/src/shell/WindowControls'
+import { RoleModeSwitch } from '../../src/renderer/src/features/role/RoleModeSwitch'
 import {
   cardinalityOf,
   isCoreProfileMemory,
@@ -93,8 +94,12 @@ describe('架构审计闭环、核心画像常驻与 Agent/Life 双模式回归�
     const controlsIdx = appSource.lastIndexOf('<WindowControls')
     expect(mainCloseIdx).toBeGreaterThan(0)
     expect(controlsIdx).toBeGreaterThan(mainCloseIdx)
-    expect(appSource).toContain('Agent')
-    expect(appSource).toContain('Life')
+    expect(appSource).toContain('<RoleModeSwitch')
+    const modeSwitchHtml = renderToStaticMarkup(
+      React.createElement(RoleModeSwitch, { value: 'agent', onChange: () => {} }),
+    )
+    expect(modeSwitchHtml).toContain('Agent')
+    expect(modeSwitchHtml).toContain('Life')
   })
 
   it('前端 chatStore 已彻底移除旧的 append/replaceAll 双写订阅器', () => {

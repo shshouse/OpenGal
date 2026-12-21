@@ -7,7 +7,6 @@ import type { RoleCard, RoleCardEditableFields, RoleCardEntry } from '@shared/ty
 
 interface Draft {
   displayName: string
-  color: string
   language: string
   persona: {
     description: string
@@ -22,7 +21,6 @@ interface Draft {
 function toDraft(role: RoleCard): Draft {
   return {
     displayName: role.displayName ?? '',
-    color: role.color ?? '',
     language: role.language ?? '',
     persona: {
       description: role.persona.description,
@@ -67,15 +65,14 @@ export function PersonaPanel({
   const [notice, setNotice] = React.useState('')
 
   const dirty = JSON.stringify(draft) !== baseline
-  const colorValid = !draft.color || /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(draft.color)
-  const canSave = !role.builtin && dirty && colorValid && !saving
+  const canSave = !role.builtin && dirty && !saving
 
   function patchPersona(patch: Partial<Draft['persona']>): void {
     setDraft((current) => ({ ...current, persona: { ...current.persona, ...patch } }))
     setNotice('')
   }
 
-  function patchIdentity(patch: Partial<Pick<Draft, 'displayName' | 'color' | 'language'>>): void {
+  function patchIdentity(patch: Partial<Pick<Draft, 'displayName' | 'language'>>): void {
     setDraft((current) => ({ ...current, ...patch }))
     setNotice('')
   }
@@ -93,7 +90,6 @@ export function PersonaPanel({
     }
     const fields: RoleCardEditableFields = {
       displayName: draft.displayName,
-      color: draft.color,
       language: draft.language,
       persona: {
         description: draft.persona.description,
@@ -148,26 +144,6 @@ export function PersonaPanel({
           />
         </Field>
       </div>
-
-      <Field label="主题色" hint="用于角色列表和标题栏的识别色，填 #RGB 或 #RRGGBB。">
-        <div className="flex items-center gap-2">
-          <span
-            className="size-8 shrink-0 rounded-md border bg-background"
-            style={draft.color ? { backgroundColor: draft.color } : undefined}
-            aria-hidden
-          />
-          <Input
-            value={draft.color}
-            maxLength={7}
-            onChange={(event) => patchIdentity({ color: event.target.value })}
-            placeholder="#33C1E6"
-            className="max-w-40 font-mono"
-            disabled={role.builtin}
-            aria-invalid={!colorValid}
-          />
-          {!colorValid ? <span className="text-xs text-destructive">颜色格式不正确</span> : null}
-        </div>
-      </Field>
 
       <Field label="角色描述" hint="她是谁、和用户处在什么关系里。改动从下一句对话开始生效。">
         <Textarea
@@ -230,7 +206,7 @@ export function PersonaPanel({
         </Field>
       </div>
 
-      <div className="sticky bottom-0 -mx-6 flex flex-wrap items-center gap-3 border-t bg-background px-6 py-3">
+      <div className="sticky bottom-0 -mx-6 flex flex-wrap items-center gap-3 border-t border-border/50 bg-background/90 px-6 py-3 backdrop-blur-sm">
         <Button type="button" onClick={() => void save()} disabled={!canSave}>
           <Save className="size-3.5" />
           {saving ? '保存中…' : '保存设定'}

@@ -7,7 +7,9 @@ import type {
   RoleOwnedAssetEntry,
 } from '@shared/types'
 import { Button } from '@/components/ui/button'
+import { Checkbox, CheckboxIndicator } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
 
 const PRESET_EMOTIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'shy'] as const
 type SlotKey = `emo:${string}` | 'blink' | 'talk'
@@ -273,7 +275,7 @@ export function LayeredSpriteCalibrator({
   const patchRenderH = currentPatch?.height ?? measuredPatch?.h ?? baseSize.h
 
   return (
-    <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
+    <div className="space-y-4 rounded-xl bg-card p-4">
       <div className="space-y-1">
         <div className="text-xs font-medium">差分叠层立绘校准（基底立绘 + 表情贴片）</div>
         <p className="text-xs text-muted-foreground">
@@ -286,10 +288,10 @@ export function LayeredSpriteCalibrator({
           <div className="space-y-1.5">
             <label className="text-xs font-medium">身体底图</label>
             <div className="flex gap-2">
-              <select
+              <NativeSelect
                 value={baseRel}
                 onChange={(e) => setBaseRel(e.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs"
+                className="h-8 text-xs"
               >
                 <option value="">选择角色目录内的底图...</option>
                 {assets.map((item) => (
@@ -297,7 +299,7 @@ export function LayeredSpriteCalibrator({
                     {item.relPath}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <Button
                 type="button"
                 variant="outline"
@@ -322,12 +324,12 @@ export function LayeredSpriteCalibrator({
                     key={key}
                     type="button"
                     onClick={() => setActiveSlot(key)}
-                    className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                       activeSlot === key
-                        ? 'border-primary bg-primary text-primary-foreground'
+                        ? 'bg-foreground text-background'
                         : configured
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground'
-                          : 'bg-background text-muted-foreground hover:text-foreground'
+                          ? 'bg-online/15 text-foreground ring-1 ring-inset ring-online/35'
+                          : 'bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >
                     {emo}
@@ -337,12 +339,12 @@ export function LayeredSpriteCalibrator({
               <button
                 type="button"
                 onClick={() => setActiveSlot('blink')}
-                className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeSlot === 'blink'
-                    ? 'border-primary bg-primary text-primary-foreground'
+                    ? 'bg-foreground text-background'
                     : blinkPatch?.patch
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground'
-                      : 'bg-background text-muted-foreground hover:text-foreground'
+                      ? 'bg-online/15 text-foreground ring-1 ring-inset ring-online/35'
+                      : 'bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
               >
                 眨眼 (blink)
@@ -350,12 +352,12 @@ export function LayeredSpriteCalibrator({
               <button
                 type="button"
                 onClick={() => setActiveSlot('talk')}
-                className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeSlot === 'talk'
-                    ? 'border-primary bg-primary text-primary-foreground'
+                    ? 'bg-foreground text-background'
                     : talkPatch?.patch
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground'
-                      : 'bg-background text-muted-foreground hover:text-foreground'
+                      ? 'bg-online/15 text-foreground ring-1 ring-inset ring-online/35'
+                      : 'bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
               >
                 说话口型 (talk)
@@ -366,13 +368,13 @@ export function LayeredSpriteCalibrator({
                 value={customEmotion}
                 onChange={(e) => setCustomEmotion(e.target.value)}
                 placeholder="新增自定义情绪名 (如 smug)"
-                className="h-7 text-xs"
+                className="h-8 text-xs"
               />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 shrink-0 text-xs"
+                className="h-8 shrink-0 text-xs"
                 onClick={addCustomEmotion}
               >
                 <Plus className="size-3.5" />
@@ -381,7 +383,7 @@ export function LayeredSpriteCalibrator({
             </div>
           </div>
 
-          <div className="space-y-2 rounded-md border bg-background p-3">
+          <div className="space-y-2.5 rounded-xl bg-background/70 p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium">
                 当前贴片：{activeSlot.startsWith('emo:') ? activeSlot.slice(4) : activeSlot}
@@ -399,7 +401,7 @@ export function LayeredSpriteCalibrator({
             </div>
 
             <div className="flex gap-2">
-              <select
+              <NativeSelect
                 value={currentPatch?.patch ?? ''}
                 onChange={(e) => {
                   const val = e.target.value
@@ -415,7 +417,7 @@ export function LayeredSpriteCalibrator({
                     })
                   }
                 }}
-                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs"
+                className="h-8 text-xs"
               >
                 <option value="">未绑定贴片（显示原底图）</option>
                 {assets.map((item) => (
@@ -423,7 +425,7 @@ export function LayeredSpriteCalibrator({
                     {item.relPath}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <Button
                 type="button"
                 variant="outline"
@@ -506,20 +508,22 @@ export function LayeredSpriteCalibrator({
               <Check className="size-3.5" />
               {saving ? '保存中...' : '保存并启用差分立绘'}
             </Button>
-            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={showBounds}
-                onChange={(e) => setShowBounds(e.target.checked)}
-              />
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <span className="relative inline-flex">
+                <Checkbox
+                  checked={showBounds}
+                  onChange={(e) => setShowBounds(e.target.checked)}
+                />
+                <CheckboxIndicator />
+              </span>
               显示贴片辅助框
             </label>
-            {notice ? <span className="text-xs text-emerald-500">{notice}</span> : null}
+            {notice ? <span className="text-xs text-emerald-400">{notice}</span> : null}
             {error ? <span className="text-xs text-destructive">{error}</span> : null}
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-center rounded-md border bg-background/80 p-2">
+        <div className="flex flex-col items-center justify-center rounded-xl bg-background/70 p-2.5">
           {baseUrl ? (
             <>
               <img

@@ -91,7 +91,7 @@ export function RoleTransferPanel({
         onOpenModelSettings={onOpenModelSettings}
       />
 
-      <section className="flex flex-col gap-3 border-t pt-6">
+      <section className="flex flex-col gap-3 border-t border-border/50 pt-6">
         <div>
           <h2 className="text-sm font-semibold">分享与个人备份</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -100,17 +100,17 @@ export function RoleTransferPanel({
         </div>
 
         {error ? (
-          <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
+          <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         ) : null}
         {notice ? (
-          <div className="rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
+          <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
             {notice}
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+        <div className="flex flex-col gap-3 rounded-xl bg-card p-4">
           <div className="text-xs text-muted-foreground">
             角色目录：data/roles/{role.folderName}
           </div>

@@ -215,22 +215,22 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
       </div>
 
       {error && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       )}
 
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="搜索记忆..."
-            className="pl-8"
+            className="pl-9"
           />
         </div>
-        <Button size="sm" variant="outline" onClick={() => void handleAdd()} disabled={adding || !newFactText.trim()}>
+        <Button size="default" variant="secondary" onClick={() => void handleAdd()} disabled={adding || !newFactText.trim()}>
           <Plus className="size-3.5" />
           添加
         </Button>
@@ -249,9 +249,9 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
         <h4 className="text-xs font-medium text-muted-foreground">
           事实 ({filteredFacts.filter((f) => f.status === 'active').length} 条活跃)
         </h4>
-        <div className="max-h-64 space-y-1 overflow-auto rounded-lg border">
+        <div className="max-h-64 divide-y divide-border/50 overflow-auto rounded-xl bg-card">
           {filteredFacts.length === 0 ? (
-            <div className="p-4 text-center text-xs text-muted-foreground">暂无记忆</div>
+            <div className="p-6 text-center text-xs text-muted-foreground">暂无记忆</div>
           ) : (
             filteredFacts.map((f) => {
               const expired = isExpired(f)
@@ -261,7 +261,7 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
                 <React.Fragment key={f.id}>
                   <div
                     className={cn(
-                    'flex items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0',
+                    'flex items-center gap-2.5 px-3.5 py-2.5 text-sm',
                     expired && 'opacity-50 line-through',
                     f.status === 'archived' && 'opacity-40'
                   )}
@@ -314,7 +314,7 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
                   </button>
                   </div>
                   {openSource === f.id && (
-                    <div className="border-b bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    <div className="bg-background/50 px-3.5 py-2.5 text-xs text-muted-foreground">
                       <div>
                         {(sources[f.id] ?? []).length === 0 ? (
                           <span>这条记忆没有记录来源原话</span>
@@ -329,7 +329,7 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
                           ))
                         )}
                       </div>
-                      <div className="mt-2 border-t pt-2">
+                      <div className="mt-2 border-t border-border/50 pt-2">
                         <div className="mb-1 font-medium">变更记录</div>
                         {(changes[f.id] ?? []).length === 0 ? (
                           <span>暂无变更记录</span>
@@ -358,19 +358,19 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
         <h4 className="text-xs font-medium text-muted-foreground">
           故事 ({filteredStories.filter((s) => s.status === 'active').length} 条活跃)
         </h4>
-        <div className="max-h-48 space-y-1 overflow-auto rounded-lg border">
+        <div className="max-h-48 divide-y divide-border/50 overflow-auto rounded-xl bg-card">
           {filteredStories.length === 0 ? (
-            <div className="p-4 text-center text-xs text-muted-foreground">暂无故事</div>
+            <div className="p-6 text-center text-xs text-muted-foreground">暂无故事</div>
           ) : (
             filteredStories.map((s) => (
               <div
                 key={s.id}
                 className={cn(
-                  'flex items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0',
+                  'flex items-center gap-2.5 px-3.5 py-2.5 text-sm',
                   s.status === 'archived' && 'opacity-40'
                 )}
               >
-                <span className="shrink-0 rounded-full border px-1.5 py-px text-xs text-muted-foreground">
+                <span className="shrink-0 rounded-md bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
                   {s.kind === 'promise' ? '约定' : s.kind === 'milestone' ? '里程碑' : s.kind === 'joke' ? '梗' : '事件'}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{s.text}</span>

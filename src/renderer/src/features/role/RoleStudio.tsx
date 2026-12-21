@@ -6,7 +6,10 @@ import { MainHeader } from '@/shell/MainHeader'
 import { ROLE_STUDIO_SECTIONS } from '@/shell/sections'
 import { MemorySettings } from '@/features/settings/MemorySettings'
 import { useRoleStore } from '@/features/role/roleStore'
+import { resolveRoleAvatarSrc } from '@/lib/avatar'
+import { cn } from '@/lib/utils'
 import { PersonaPanel } from './PersonaPanel'
+import { RoleAvatar } from './RoleAvatar'
 import { RoleDiaryPanel } from './RoleDiaryPanel'
 import { RoleStatusPanel } from './RoleStatusPanel'
 import { RoleTracePanel } from './RoleTracePanel'
@@ -49,7 +52,7 @@ export function RoleStudio({
     return (
       <div className="flex h-full flex-col bg-background">
         <MainHeader reserveWindowControls={reserveWindowControls}>
-          <h1 className="truncate text-sm font-semibold">角色档案</h1>
+          <h1 className="truncate text-[15px] font-semibold">角色档案</h1>
         </MainHeader>
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <p className="text-sm text-muted-foreground">当前没有选中的角色</p>
@@ -64,32 +67,35 @@ export function RoleStudio({
   const label = role.displayName ?? role.name
   const sectionLabel =
     ROLE_STUDIO_SECTIONS.find((section) => section.value === tab)?.label ?? '运行与状态'
+  const headerAvatar = resolveRoleAvatarSrc(role, avatarSrc ?? null)
 
   return (
     <div className="flex h-full min-w-0 flex-col bg-background">
       <MainHeader
         reserveWindowControls={reserveWindowControls}
         actions={
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
             onClick={onToggleStage}
             title={stageOpen ? '收起角色立绘' : '展开角色立绘'}
             aria-label={stageOpen ? '收起角色立绘' : '展开角色立绘'}
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {stageOpen ? (
-              <PanelRightClose className="size-3.5" />
-            ) : (
-              <PanelRightOpen className="size-3.5" />
+            className={cn(
+              'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
+              stageOpen && 'text-foreground',
             )}
-            立绘
-          </Button>
+          >
+            {stageOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+          </button>
         }
       >
-        <h1 className="truncate text-sm font-semibold">
-          {label} · {sectionLabel}
+        <RoleAvatar
+          src={headerAvatar}
+          region={role.performance.avatar}
+          label={label}
+          className="size-7 bg-secondary text-xs font-medium text-foreground"
+        />
+        <h1 className="truncate text-[15px] font-semibold">
+          {label} <span className="font-normal text-muted-foreground">/ {sectionLabel}</span>
         </h1>
       </MainHeader>
 

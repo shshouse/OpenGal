@@ -30,7 +30,7 @@ export function WindowControls(): React.JSX.Element {
         type="button"
         style={NO_DRAG}
         onClick={() => void window.opengal?.window?.minimize?.()}
-        className="flex h-10 w-12 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         aria-label="最小化"
         title="最小化"
       >
@@ -40,7 +40,7 @@ export function WindowControls(): React.JSX.Element {
         type="button"
         style={NO_DRAG}
         onClick={handleMaximize}
-        className="flex h-10 w-12 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         aria-label={maximized ? '还原' : '最大化'}
         title={maximized ? '还原' : '最大化'}
       >
@@ -50,7 +50,7 @@ export function WindowControls(): React.JSX.Element {
         type="button"
         style={NO_DRAG}
         onClick={() => void window.opengal?.window?.close?.()}
-        className="flex h-10 w-12 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
         aria-label="关闭"
         title="关闭"
       >

@@ -48,41 +48,38 @@ export function RoleSecondaryPanel({
 }: Props): React.JSX.Element {
   return (
     <div className="flex h-full flex-col">
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
-      >
-        {roles.length > 0 ? (
-          <div className="min-w-0 flex-1" style={NO_DRAG}>
-            <Select value={activeId ?? roles[0]?.id ?? ''} onValueChange={onSelectRole}>
-              <SelectTrigger className="h-7 w-full bg-background/70 text-xs">
-                <SelectValue placeholder="选择角色" />
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((role) => (
-                  <SelectItem key={role.id} value={role.id} className="text-xs">
-                    {role.displayName ?? role.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : (
-          <span className="flex-1 px-1 text-xs font-semibold">角色档案</span>
-        )}
+      <div style={DRAG} className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2.5">
+        <span className="text-[15px] font-semibold">角色档案</span>
         <button
           type="button"
           onClick={onCreateRole}
           title="新建角色"
           aria-label="新建角色"
           style={NO_DRAG}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      {roles.length > 0 ? (
+        <div className="shrink-0 px-3 pb-2">
+          <Select value={activeId ?? roles[0]?.id ?? ''} onValueChange={onSelectRole}>
+            <SelectTrigger className="h-9 bg-secondary text-[13px] ring-0 focus:ring-1 focus:ring-white/15">
+              <SelectValue placeholder="选择角色" />
+            </SelectTrigger>
+            <SelectContent>
+              {roles.map((role) => (
+                <SelectItem key={role.id} value={role.id} className="text-[13px]">
+                  {role.displayName ?? role.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
         <div className="space-y-0.5">
           {ROLE_STUDIO_SECTIONS.map((section) => {
             const Icon = SECTION_ICONS[section.value] ?? Activity
@@ -94,10 +91,10 @@ export function RoleSecondaryPanel({
                 onClick={() => onSelectTab(section.value)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors',
+                  'flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                   active
-                    ? 'bg-accent font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                    ? 'bg-secondary font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
                 )}
               >
                 <Icon className="size-4 shrink-0" />

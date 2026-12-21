@@ -154,7 +154,9 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
       <div
         className={cn(
           'flex items-end gap-1 text-popover-foreground',
-          compact ? 'edge-float rounded-xl bg-popover px-2 py-1.5' : 'rounded-[22px] bg-secondary py-1.5 pl-2 pr-1.5',
+          compact
+            ? 'rounded-[20px] bg-popover/95 px-2 py-1.5 shadow-xl shadow-black/50 ring-1 ring-white/[0.08]'
+            : 'rounded-[22px] bg-secondary py-1.5 pl-2 pr-1.5',
         )}
       >
         <input
@@ -215,7 +217,7 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
           }
           disabled={!canInteract}
           className={cn(
-            'max-h-[240px] min-h-[36px] flex-1 resize-none bg-transparent px-1.5 py-[7px] !shadow-none placeholder:text-faint focus-visible:ring-0',
+            'max-h-[240px] min-h-[36px] flex-1 resize-none bg-transparent px-1.5 py-[7px] ring-0 placeholder:text-faint focus-visible:bg-transparent focus-visible:ring-0',
             compact ? 'text-sm' : 'text-[15px]',
           )}
         />
@@ -242,7 +244,7 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
               disabled={!canInteract || (!draft.trim() && pendingImages.images.length === 0)}
               title="发送"
               aria-label="发送"
-              className="size-9 rounded-full bg-role text-background hover:bg-role/90"
+              className="size-9 rounded-full"
             >
               <ArrowUp className="size-4" strokeWidth={2.25} />
             </Button>

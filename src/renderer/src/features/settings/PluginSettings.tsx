@@ -72,14 +72,14 @@ export function PluginSettings() {
       )}
 
       {plugins?.map((p) => (
-        <div key={p.id} className="rounded-md border p-3 space-y-1">
+        <div key={p.id} className="space-y-1.5 rounded-xl bg-card p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm font-medium truncate">
               {p.name} <span className="text-xs text-muted-foreground">v{p.version}</span>
             </div>
             <Button
               type="button"
-              variant={p.enabled ? 'outline' : 'default'}
+              variant={p.enabled ? 'secondary' : 'default'}
               size="sm"
               disabled={busyId !== null}
               onClick={() => void toggle(p.id, !p.enabled)}

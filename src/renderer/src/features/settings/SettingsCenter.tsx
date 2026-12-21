@@ -35,11 +35,13 @@ export function SettingsCenter({
   return (
     <div className="flex h-full min-w-0 flex-col bg-background">
       <MainHeader reserveWindowControls={reserveWindowControls}>
-        <h1 className="truncate text-sm font-semibold">设置 · {sectionLabel}</h1>
+        <h1 className="truncate text-[15px] font-semibold">
+          设置 <span className="font-normal text-muted-foreground">/ {sectionLabel}</span>
+        </h1>
       </MainHeader>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-        <div className="mx-auto w-full max-w-[780px]">
+      <div className="min-h-0 flex-1 overflow-auto p-5 sm:p-6">
+        <div className="mx-auto w-full max-w-[780px] space-y-6">
           {activeTab === 'display' ? (
             <>
               <RoleDisplaySettings config={config} model={model} onSave={onSave} />

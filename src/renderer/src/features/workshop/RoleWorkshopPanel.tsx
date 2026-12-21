@@ -3,9 +3,11 @@ import { ExternalLink, FolderOutput, ImagePlus, Mic, PanelRightClose, PanelRight
 import type { AssetProvenanceKind, WorkshopDraft } from '@shared/extension/workshop'
 import type { RoleAvatarRegion, RoleCardEntry, RoleExampleTurn, RoleMode } from '@shared/types'
 import { AvatarCropper } from '@/features/role/AvatarCropper'
+import { RoleModeSwitch } from '@/features/role/RoleModeSwitch'
 import { MainHeader } from '@/shell/MainHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useRoleStore } from '@/features/role/roleStore'
@@ -280,27 +282,27 @@ export function RoleWorkshopPanel({
         reserveWindowControls={reserveWindowControls}
         actions={
           <>
-            <Button type="button" variant="outline" size="sm" onClick={startNewDraft} className="h-7 px-2 text-xs">
+            <Button type="button" variant="secondary" size="sm" onClick={startNewDraft}>
               <Plus className="size-3.5" />
               新建草稿
             </Button>
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
               onClick={onToggleStage}
               title={stageOpen ? '收起立绘预览' : '展开立绘预览'}
               aria-label={stageOpen ? '收起立绘预览' : '展开立绘预览'}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              className={cn(
+                'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
+                stageOpen && 'text-foreground',
+              )}
             >
-              {stageOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />}
-              预览
-            </Button>
+              {stageOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+            </button>
           </>
         }
       >
-        <h1 className="truncate text-sm font-semibold">
-          模组工坊{displayName || name ? ` · ${displayName || name}` : ''}
+        <h1 className="truncate text-[15px] font-semibold">
+          模组工坊{displayName || name ? <span className="font-normal text-muted-foreground"> / {displayName || name}</span> : null}
         </h1>
       </MainHeader>
 
@@ -311,12 +313,12 @@ export function RoleWorkshopPanel({
           </p>
 
         {error ? (
-          <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
+          <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         ) : null}
         {notice ? (
-          <div className="rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
+          <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
             {notice}
           </div>
         ) : null}
@@ -340,32 +342,11 @@ export function RoleWorkshopPanel({
           </div>
           <div>
             <span className="mb-1.5 block text-xs font-medium">默认模式</span>
-            <div className="flex h-9 items-center rounded-md border bg-card p-0.5">
-              <button
-                type="button"
-                onClick={() => setMode('agent')}
-                className={cn(
-                  'h-full flex-1 rounded text-xs font-medium transition-colors',
-                  mode === 'agent' ? 'bg-brand text-brand-foreground' : 'text-muted-foreground',
-                )}
-              >
-                Agent
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('life')}
-                className={cn(
-                  'h-full flex-1 rounded text-xs font-medium transition-colors',
-                  mode === 'life' ? 'bg-brand text-brand-foreground' : 'text-muted-foreground',
-                )}
-              >
-                Life
-              </button>
-            </div>
+            <RoleModeSwitch value={mode} onChange={setMode} fullWidth className="h-9 items-center" />
           </div>
         </section>
 
-        <section className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
+        <section className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-4">
           <div className="min-w-[200px] flex-1">
             <h2 className="text-sm font-medium">立绘与零样本音色素材</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -397,16 +378,15 @@ export function RoleWorkshopPanel({
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="mb-1.5 block text-xs font-medium">语音方案</label>
-            <select
+            <NativeSelect
               value={voiceEngine}
               onChange={(e) => setVoiceEngine(e.target.value as typeof voiceEngine)}
-              className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
             >
               <option value="none">暂不配置专属音色</option>
               <option value="fish">Fish Audio 云端音色</option>
               <option value="gpt-sovits">GPT-SoVITS 零样本参考音频</option>
               <option value="genie">Genie 本地音色</option>
-            </select>
+            </NativeSelect>
           </div>
           {voiceEngine === 'fish' ? (
             <div className="sm:col-span-2">
@@ -480,21 +460,20 @@ export function RoleWorkshopPanel({
           </div>
         </section>
 
-        <section className="flex flex-col gap-3 border-t pt-5">
+        <section className="flex flex-col gap-3 border-t border-border/50 pt-5">
           <h2 className="text-sm font-semibold">资产来源与 MikuMod 发布声明</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium">资产性质</label>
-              <select
+              <NativeSelect
                 value={provenanceKind}
                 onChange={(e) => setProvenanceKind(e.target.value as AssetProvenanceKind)}
-                className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
               >
                 <option value="local-personal">仅本地自用（含未授权游戏/声优原素材）</option>
                 <option value="recipe-only">仅发布人设与台词配方（不含原始版权素材）</option>
                 <option value="authorized-derivative">允许二创分发的授权素材</option>
                 <option value="original">完全原创资产</option>
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium">协议声明（公开导出必填）</label>
@@ -515,7 +494,7 @@ export function RoleWorkshopPanel({
           </div>
         </section>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-5">
           <div>
             {activeDraftId ? (
               <Button

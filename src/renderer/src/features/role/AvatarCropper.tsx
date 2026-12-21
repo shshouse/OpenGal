@@ -66,7 +66,7 @@ export function AvatarCropper({ src, initial, onSave, onCancel, saving = false }
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border bg-background p-4">
+    <div className="flex flex-col gap-4 rounded-xl bg-card p-4">
       <p className="text-xs text-muted-foreground">拖动选择头像范围，拖动圆内移动，拖动圆边调整大小。</p>
       <div
         className="relative mx-auto max-h-[55vh] max-w-full cursor-crosshair touch-none self-start overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

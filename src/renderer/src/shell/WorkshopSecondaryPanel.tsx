@@ -26,20 +26,8 @@ export function WorkshopSecondaryPanel(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2.5"
-      >
-        <div className="relative min-w-0 flex-1" style={NO_DRAG}>
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索草稿"
-            aria-label="搜索草稿"
-            className="h-7 bg-background/70 pl-7 text-xs"
-          />
-        </div>
+      <div style={DRAG} className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2.5">
+        <span className="text-[15px] font-semibold">模组工坊</span>
         <button
           type="button"
           onClick={startNewDraft}
@@ -47,19 +35,32 @@ export function WorkshopSecondaryPanel(): React.JSX.Element {
           aria-label="新建草稿"
           style={NO_DRAG}
           className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors',
+            'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors',
             isCreatingNew
-              ? 'border-brand bg-brand/15 text-brand'
-              : 'bg-background/70 text-muted-foreground hover:bg-accent hover:text-foreground',
+              ? 'bg-secondary text-foreground'
+              : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="shrink-0 px-3 pb-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索草稿"
+            aria-label="搜索草稿"
+            className="h-9 rounded-lg bg-secondary pl-9 text-[13px] ring-0 placeholder:text-faint focus-visible:ring-1 focus-visible:ring-white/15"
+          />
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
         {isCreatingNew ? (
-          <div className="mb-1 rounded-md bg-accent px-2.5 py-2 text-xs font-medium text-foreground">
+          <div className="mb-1 rounded-[10px] bg-secondary px-2.5 py-2.5 text-[13px] font-medium text-foreground">
             未保存的新草稿
           </div>
         ) : null}
@@ -79,23 +80,23 @@ export function WorkshopSecondaryPanel(): React.JSX.Element {
                   onClick={() => selectDraft(draft.draftId)}
                   aria-current={selected ? 'true' : undefined}
                   className={cn(
-                    'flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors',
+                    'flex w-full flex-col gap-0.5 rounded-[10px] px-2.5 py-2.5 text-left transition-colors',
                     selected
-                      ? 'bg-accent text-foreground'
-                      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
                   )}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-xs font-medium text-foreground">
+                    <span className="truncate text-sm font-medium text-foreground">
                       {draft.displayName || draft.name || '未命名草稿'}
                     </span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    <span className="shrink-0 text-xs tabular-nums text-faint">
                       {formatPreviewTime(draft.updatedAt)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="truncate">{draft.name}</span>
-                    <span className="shrink-0 uppercase">{draft.mode}</span>
+                    <span className="shrink-0 uppercase text-faint">{draft.mode}</span>
                   </div>
                 </button>
               )

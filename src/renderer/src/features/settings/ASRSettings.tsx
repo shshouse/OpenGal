@@ -306,7 +306,7 @@ export function ASRSettings({ config, onSave }: ASRSettingsProps) {
         识别完成后自动发送
       </label>
 
-      <div className="space-y-2 rounded-lg border p-2">
+      <div className="space-y-3 rounded-xl bg-card p-4">
         <label className="flex items-center gap-2 text-xs font-medium">
           <span className="relative inline-flex">
             <Checkbox
@@ -371,7 +371,7 @@ export function ASRSettings({ config, onSave }: ASRSettingsProps) {
               />
               <p className="text-xs text-muted-foreground">两次语音回应之间的最小间隔</p>
             </div>
-            <div className="space-y-2 border-t pl-6 pt-2">
+            <div className="space-y-2 border-t border-border/50 pl-6 pt-3">
               <label className="flex items-center gap-2 text-xs">
                 <span className="relative inline-flex">
                   <Checkbox

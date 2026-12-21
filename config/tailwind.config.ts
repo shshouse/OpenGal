@@ -60,7 +60,6 @@ const config: Config = {
           DEFAULT: 'hsl(var(--brand))',
           foreground: 'hsl(var(--brand-foreground))'
         },
-        role: 'hsl(var(--role))',
         faint: 'hsl(var(--faint))',
         rail: 'hsl(var(--rail))',
         sidebar: 'hsl(var(--sidebar))',

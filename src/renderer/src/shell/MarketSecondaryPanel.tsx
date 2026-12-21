@@ -18,11 +18,8 @@ export function MarketSecondaryPanel(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 items-center justify-between border-b px-3"
-      >
-        <span className="text-xs font-semibold">模组市场</span>
+      <div style={DRAG} className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2.5">
+        <span className="text-[15px] font-semibold">模组市场</span>
         <button
           type="button"
           onClick={() => void fetchList()}
@@ -30,15 +27,15 @@ export function MarketSecondaryPanel(): React.JSX.Element {
           title="刷新"
           aria-label="刷新模组市场"
           style={NO_DRAG}
-          className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+          className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
         >
-          <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+          <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-2 space-y-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-3 pt-1">
         <section>
-          <div className="mb-1 px-2 text-xs font-medium text-muted-foreground">排序</div>
+          <div className="mb-1.5 px-2.5 text-xs font-medium text-faint">排序</div>
           <div className="space-y-0.5">
             {MARKET_SORTS.map((item) => {
               const active = sort === item.value
@@ -48,10 +45,10 @@ export function MarketSecondaryPanel(): React.JSX.Element {
                   type="button"
                   onClick={() => setSort(item.value)}
                   className={cn(
-                    'flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                    'flex w-full items-center rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                     active
-                      ? 'bg-accent font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                      ? 'bg-secondary font-medium text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
                   )}
                 >
                   {item.label}
@@ -62,16 +59,16 @@ export function MarketSecondaryPanel(): React.JSX.Element {
         </section>
 
         <section>
-          <div className="mb-1 px-2 text-xs font-medium text-muted-foreground">分类</div>
+          <div className="mb-1.5 px-2.5 text-xs font-medium text-faint">分类</div>
           <div className="space-y-0.5">
             <button
               type="button"
               onClick={() => setCategory(undefined)}
               className={cn(
-                'flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                'flex w-full items-center rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                 !category
-                  ? 'bg-accent font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                  ? 'bg-secondary font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
               )}
             >
               全部
@@ -84,10 +81,10 @@ export function MarketSecondaryPanel(): React.JSX.Element {
                   type="button"
                   onClick={() => setCategory(cat.id)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                    'flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                     active
-                      ? 'bg-accent font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                      ? 'bg-secondary font-medium text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
                   )}
                 >
                   <span className="truncate">{cat.name}</span>

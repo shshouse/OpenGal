@@ -72,7 +72,7 @@ function VoiceButton({
       title={message?.voiceUrl ? '播放语音' : '生成并播放语音'}
       className={cn(
         '-ml-1.5 inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs transition-colors',
-        playing ? 'bg-role/15 text-role' : 'text-faint hover:bg-accent hover:text-foreground',
+        playing ? 'bg-accent text-foreground' : 'text-faint hover:bg-accent hover:text-foreground',
       )}
     >
       {synthesizing ? (
@@ -156,7 +156,7 @@ function MessageRow({
             src={avatarUrl}
             region={avatarRegion}
             label={roleLabel}
-            className="size-8 bg-role/15 text-[13px] font-medium text-role"
+            className="size-8 bg-secondary text-[13px] font-medium text-foreground"
           />
         )
       ) : null}
@@ -344,7 +344,7 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, showAvatar = tr
         <button
           type="button"
           onClick={jumpToLatest}
-          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-popover px-3.5 text-xs text-muted-foreground shadow-lg shadow-black/40 transition-colors hover:text-foreground"
+          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-popover px-3.5 text-xs text-muted-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08] transition-colors hover:bg-accent hover:text-foreground"
         >
           <ArrowDown className="size-3" />
           回到最新

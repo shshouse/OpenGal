@@ -119,7 +119,7 @@ export function PendingImagesBar({ pending }: { pending: PendingImages }) {
       {pending.images.map((image, i) => (
         <div
           key={i}
-          className="edge flex h-7 max-w-[13rem] items-center gap-1.5 rounded-lg bg-muted/70 pl-1 pr-1"
+          className="flex h-7 max-w-[13rem] items-center gap-1.5 rounded-lg bg-accent/75 pl-1 pr-1.5"
         >
           <img src={image.url} alt="" className="size-5 shrink-0 rounded-[4px] object-cover" />
           <span

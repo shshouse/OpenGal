@@ -67,12 +67,12 @@ export function MarketPage({ reserveWindowControls = true }: MarketPageProps): R
             variant="ghost"
             size="sm"
             onClick={() => setSelected(null)}
-            className="h-7 px-2 text-xs"
+            className="-ml-1.5 h-8 px-2 text-xs"
           >
-            <ChevronLeft className="size-3.5" />
+            <ChevronLeft className="size-4" />
             返回
           </Button>
-          <h1 className="truncate text-sm font-semibold">{selected.title}</h1>
+          <h1 className="truncate text-[15px] font-semibold">{selected.title}</h1>
         </MainHeader>
         <div className="min-h-0 flex-1 overflow-hidden">
           <ModDetail
@@ -90,13 +90,13 @@ export function MarketPage({ reserveWindowControls = true }: MarketPageProps): R
   return (
     <div className="flex h-full w-full flex-col bg-background">
       <MainHeader reserveWindowControls={reserveWindowControls}>
-        <h1 className="truncate text-sm font-semibold">{activeCategoryName}</h1>
+        <h1 className="truncate text-[15px] font-semibold">{activeCategoryName}</h1>
         <span className="truncate text-xs text-muted-foreground">
           {data ? `${data.game.name} · ${formatCount(data.totalMods)} 个模组` : ''}
         </span>
       </MainHeader>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className="min-h-0 flex-1 overflow-auto p-5">
         {loading && (
           <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
             <RefreshCw className="mr-2 size-4 animate-spin" /> 加载中...
@@ -113,7 +113,7 @@ export function MarketPage({ reserveWindowControls = true }: MarketPageProps): R
         )}
         {!loading && !error && data && (
           <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-4">
               {data.mods.map((mod) => (
                 <ModCard key={mod.id} mod={mod} onGet={(m) => void handleGet(m)} onOpen={setSelected} />
               ))}

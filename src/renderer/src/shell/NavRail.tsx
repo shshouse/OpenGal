@@ -119,7 +119,7 @@ export function NavRail({
               src={avatarSrc}
               region={activeRole.performance.avatar}
               label={activeLabel}
-              className="size-full bg-role/15 text-xs font-medium text-role"
+              className="size-full bg-secondary text-xs font-medium text-foreground"
             />
             <span
               className={cn(

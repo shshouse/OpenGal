@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ChevronDown, ChevronRight, FolderPlus, Plus, Store } from 'lucide-react'
 import type { RoleCardEntry, RoleMode } from '@shared/types'
 import { RoleAvatar } from '@/features/role/RoleAvatar'
+import { RoleModeSwitch } from '@/features/role/RoleModeSwitch'
 import { MainHeader } from '@/shell/MainHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -127,24 +128,24 @@ export function RoleCreatorPanel({
         reserveWindowControls={reserveWindowControls}
         actions={
           <div className="flex items-center gap-1.5">
-            <Button type="button" variant="default" size="sm" onClick={onOpenMarket} className="h-7 px-2.5 text-xs">
+            <Button type="button" variant="secondary" size="sm" onClick={onOpenMarket}>
               <Store className="size-3.5" />
               浏览角色市场
             </Button>
             {onBack ? (
-              <Button type="button" variant="ghost" size="sm" onClick={onBack} className="h-7 px-2 text-xs">
+              <Button type="button" variant="ghost" size="sm" onClick={onBack}>
                 返回
               </Button>
             ) : null}
           </div>
         }
       >
-        <h1 className="truncate text-sm font-semibold">添加角色</h1>
+        <h1 className="truncate text-[15px] font-semibold">添加角色</h1>
       </MainHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[840px] flex-col gap-6 px-6 py-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-brand/25 bg-brand/5 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-card px-5 py-4">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold">从社区市场挑选现成角色卡</div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -158,7 +159,7 @@ export function RoleCreatorPanel({
           </div>
 
           {error ? (
-            <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
+            <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
               {error}
             </div>
           ) : null}
@@ -166,18 +167,18 @@ export function RoleCreatorPanel({
           <section className="flex flex-col gap-4">
             <div className="flex items-baseline justify-between">
               <h2 className="text-sm font-semibold">本地已下载的角色卡</h2>
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-xs text-faint tabular-nums">
                 共 {templates.length} 张可用角色卡
               </span>
             </div>
 
             {loading ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="h-24 rounded-lg border bg-card/60" />
-                <div className="h-24 rounded-lg border bg-card/60" />
+                <div className="h-24 rounded-xl bg-card/60" />
+                <div className="h-24 rounded-xl bg-card/60" />
               </div>
             ) : templates.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-card/50 px-4 py-10 text-center">
+              <div className="flex flex-col items-center justify-center gap-3 rounded-xl bg-card px-4 py-12 text-center">
                 <p className="text-sm font-medium">本地还没有下载任何角色卡</p>
                 <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
                   前往模组市场下载喜欢的角色卡放入 mods 目录，即可在此一键唤醒陪伴。
@@ -189,7 +190,7 @@ export function RoleCreatorPanel({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {templates.map((tpl) => {
                     const selected = tpl.id === selectedTemplateId
                     const title = tpl.displayName ?? tpl.name
@@ -208,35 +209,37 @@ export function RoleCreatorPanel({
                         type="button"
                         onClick={() => setSelectedTemplateId(tpl.id)}
                         className={cn(
-                          'flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors',
-                          selected ? 'border-brand bg-brand/10' : 'bg-card hover:bg-accent/50',
+                          'flex items-start gap-3.5 rounded-xl p-4 text-left transition-colors',
+                          selected
+                            ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
+                            : 'bg-card hover:bg-secondary',
                         )}
                       >
                         <RoleAvatar
                           src={avatarSrc}
                           region={tpl.performance.avatar}
                           label={title}
-                          className="mt-0.5 size-11 shrink-0 rounded-lg border text-sm font-semibold"
+                          className="mt-0.5 size-11 shrink-0 text-sm font-semibold"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-medium">{title}</span>
                             {tpl.language ? (
-                              <span className="shrink-0 rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
+                              <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">
                                 {tpl.language}
                               </span>
                             ) : null}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1">
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
                               {appearanceTag}
                             </span>
                             {hasVoice ? (
-                              <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[11px] text-brand">
+                              <span className="rounded-md bg-accent px-1.5 py-0.5 text-[11px] text-foreground">
                                 {voiceEmotionCount > 0 ? `多情绪语音(${voiceEmotionCount})` : '含语音'}
                               </span>
                             ) : (
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                              <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">
                                 纯文字回应
                               </span>
                             )}
@@ -251,7 +254,7 @@ export function RoleCreatorPanel({
                 </div>
 
                 {selectedTemplate ? (
-                  <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
+                  <div className="flex flex-wrap items-end gap-3 rounded-xl bg-card p-4">
                     <div className="min-w-[200px] flex-1">
                       <label className="mb-1.5 block text-xs font-medium">角色称呼（留空沿用角色原名）</label>
                       <Input
@@ -262,32 +265,7 @@ export function RoleCreatorPanel({
                     </div>
                     <div>
                       <span className="mb-1.5 block text-xs font-medium">陪伴模式</span>
-                      <div className="flex rounded-md border bg-background p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setInstanceMode('agent')}
-                          className={cn(
-                            'rounded px-3 py-1 text-xs font-medium transition-colors',
-                            instanceMode === 'agent'
-                              ? 'bg-brand text-brand-foreground'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          Agent
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setInstanceMode('life')}
-                          className={cn(
-                            'rounded px-3 py-1 text-xs font-medium transition-colors',
-                            instanceMode === 'life'
-                              ? 'bg-brand text-brand-foreground'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          Life
-                        </button>
-                      </div>
+                      <RoleModeSwitch value={instanceMode} onChange={setInstanceMode} className="h-9 items-center" />
                     </div>
                     <Button
                       type="button"
@@ -303,27 +281,27 @@ export function RoleCreatorPanel({
             )}
           </section>
 
-          <section className="border-t pt-4">
+          <section className="border-t border-border/50 pt-4">
             <button
               type="button"
               onClick={() => setManualOpen((v) => !v)}
               aria-expanded={manualOpen}
-              className="flex w-full items-center justify-between rounded-md py-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="flex w-full items-center justify-between rounded-lg py-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
               <span className="flex items-center gap-1.5 font-medium">
                 {manualOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                 高级：没有现成角色卡？从空白手写创建或打开创作者工坊
               </span>
-              <span className="text-[11px]">仅推荐模组创作者使用</span>
+              <span className="text-[11px] text-faint">仅推荐模组创作者使用</span>
             </button>
 
             {manualOpen ? (
-              <div className="mt-3 flex flex-col gap-4 rounded-lg border bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <div className="mt-3 flex flex-col gap-4 rounded-xl bg-card p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3.5">
                   <p className="text-xs text-muted-foreground">
                     若需要打包完整的立绘、音色样本并发布到市场，建议使用模组工坊可视化装配。
                   </p>
-                  <Button type="button" variant="outline" size="sm" onClick={onOpenWorkshop}>
+                  <Button type="button" variant="secondary" size="sm" onClick={onOpenWorkshop}>
                     <FolderPlus className="size-3.5" />
                     打开模组工坊
                   </Button>
@@ -350,32 +328,7 @@ export function RoleCreatorPanel({
                     </div>
                     <div>
                       <span className="mb-1.5 block text-xs font-medium">陪伴模式</span>
-                      <div className="flex h-9 items-center rounded-md border bg-background p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setBlankMode('agent')}
-                          className={cn(
-                            'flex-1 rounded py-1 text-xs font-medium transition-colors',
-                            blankMode === 'agent'
-                              ? 'bg-brand text-brand-foreground'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          Agent
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBlankMode('life')}
-                          className={cn(
-                            'flex-1 rounded py-1 text-xs font-medium transition-colors',
-                            blankMode === 'life'
-                              ? 'bg-brand text-brand-foreground'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          Life
-                        </button>
-                      </div>
+                      <RoleModeSwitch value={blankMode} onChange={setBlankMode} fullWidth className="h-9 items-center" />
                     </div>
                   </div>
 

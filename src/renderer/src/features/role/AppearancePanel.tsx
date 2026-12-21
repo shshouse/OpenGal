@@ -34,7 +34,7 @@ function Section({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <section className="space-y-3 border-b pb-5 last:border-b-0 last:pb-0">
+    <section className="space-y-3 border-b border-border/50 pb-6 last:border-b-0 last:pb-0">
       <div className="space-y-1">
         <h2 className="text-sm font-medium">{title}</h2>
         <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>
@@ -96,7 +96,7 @@ export function AppearancePanel({
     <div className="space-y-5">
       <Section title="头像" description="在对话中显示的圆形头像。">
         <div className="flex items-center gap-3">
-          <RoleAvatar src={source} region={role.performance.avatar} label={role.displayName ?? role.name} className="size-14 border" />
+          <RoleAvatar src={source} region={role.performance.avatar} label={role.displayName ?? role.name} className="size-14 bg-secondary text-base font-medium text-foreground" />
           <Button type="button" variant="outline" size="sm" onClick={startAvatarEdit}>
             <ImagePlus className="size-3.5" />设置头像区域
           </Button>

@@ -34,7 +34,7 @@ describe('buildSystemPrompt', () => {
       performance: { mode: 'auto' },
       persona: { description: 'test', personality: 'test' },
     } as Parameters<typeof buildSystemPrompt>[0])
-    expect(prompt).toContain('台词必须使用 ja 语言')
+    expect(prompt).toContain('默认说话语言为日语（ja）')
     expect(prompt).toContain('只输出角色原文，不附翻译')
   })
 })

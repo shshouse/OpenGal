@@ -1,7 +1,9 @@
 import * as React from 'react'
-import { Users, RefreshCw, Check } from 'lucide-react'
+import { Check, RefreshCw, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { RoleAvatar } from '@/features/role/RoleAvatar'
 import { useRoleStore } from '@/features/role/roleStore'
+import { resolveRoleAvatarSrc } from '@/lib/avatar'
 import { cn } from '@/lib/utils'
 
 export function RoleSettings() {
@@ -13,10 +15,10 @@ export function RoleSettings() {
   const setActive = useRoleStore((s) => s.setActive)
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <Users className="size-4" /> 角色管理
+          <Users className="size-4 text-muted-foreground" /> 角色管理
         </div>
         <Button
           variant="ghost"
@@ -30,58 +32,65 @@ export function RoleSettings() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       )}
 
       {list.length === 0 && !loading && (
-        <div className="rounded-md border border-dashed bg-muted/30 p-4 text-center text-xs text-muted-foreground">
+        <div className="rounded-xl bg-card px-4 py-8 text-center text-xs text-muted-foreground">
           mods/role-card 下未发现可用角色卡
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {list.map((card) => {
           const active = card.id === activeId
+          const label = card.displayName ?? card.name
+          const avatarSrc = resolveRoleAvatarSrc(card, null)
           return (
             <button
               key={card.id}
               onClick={() => void setActive(card.id)}
               className={cn(
-                'flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors',
+                'flex items-start gap-3 rounded-xl p-4 text-left transition-colors',
                 active
-                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                  : 'border-border hover:border-primary/40 hover:bg-accent/30',
+                  ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
+                  : 'bg-card hover:bg-secondary',
               )}
             >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span
-                  className="truncate text-sm font-medium"
-                  style={card.color ? { color: card.color } : undefined}
-                >
-                  {card.displayName ?? card.name}
+              <RoleAvatar
+                src={avatarSrc}
+                region={card.performance.avatar}
+                label={label}
+                className="mt-0.5 size-10 shrink-0 text-sm font-medium text-muted-foreground"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="truncate text-sm font-medium">{label}</span>
+                  {active && <Check className="size-4 shrink-0 text-foreground" />}
+                </div>
+                <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                  {card.persona.description || card.persona.personality}
                 </span>
-                {active && <Check className="size-3.5 shrink-0 text-primary" />}
-              </div>
-              <span className="line-clamp-2 text-xs text-muted-foreground">
-                {card.persona.description || card.persona.personality}
-              </span>
-              <div className="mt-1 flex flex-wrap gap-1 text-xs text-muted-foreground">
-                <span className="rounded-full border px-1.5 py-px">
-                  TTS: {card.voice?.engine ?? '—'}
-                </span>
-                <span className="rounded-full border px-1.5 py-px">说话语言: {card.language || '未指定'}</span>
-                {card.llm?.provider && (
-                  <span className="rounded-full border px-1.5 py-px">
-                    LLM: {card.llm.provider}
+                <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="rounded-md bg-secondary px-2 py-0.5">
+                    TTS: {card.voice?.engine ?? '—'}
                   </span>
-                )}
-                {card.windowMode && (
-                  <span className="rounded-full border px-1.5 py-px">
-                    {card.windowMode}
+                  <span className="rounded-md bg-secondary px-2 py-0.5">
+                    语言: {card.language || '未指定'}
                   </span>
-                )}
+                  {card.llm?.provider && (
+                    <span className="rounded-md bg-secondary px-2 py-0.5">
+                      LLM: {card.llm.provider}
+                    </span>
+                  )}
+                  {card.windowMode && (
+                    <span className="rounded-md bg-secondary px-2 py-0.5">
+                      {card.windowMode}
+                    </span>
+                  )}
+                </div>
               </div>
             </button>
           )

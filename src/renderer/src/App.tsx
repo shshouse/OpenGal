@@ -10,7 +10,7 @@ import { ChatThread } from '@/features/chat/ChatThread'
 import { LogsPanel } from '@/features/logs/LogsPanel'
 import { RoleAvatar } from '@/features/role/RoleAvatar'
 import { RoleCreatorPanel } from '@/features/role/RoleCreatorPanel'
-import { useRoleAccent } from '@/features/role/useRoleAccent'
+import { RoleModeSwitch } from '@/features/role/RoleModeSwitch'
 import { MainHeader } from '@/shell/MainHeader'
 import { NavRail } from '@/shell/NavRail'
 import { SecondarySidebar } from '@/shell/SecondarySidebar'
@@ -397,7 +397,6 @@ export default function App(): React.JSX.Element {
       : resolveRoleAvatarSrc(activeCard, avatarUrl ?? cachedActiveAvatar)
   const chatAvatarUrl =
     activeCard?.performance.avatar && avatarSource?.roleId === activeCard.id ? avatarSource.url : resolvedAvatarUrl
-  const roleAccent = useRoleAccent(activeCard?.color, resolvedAvatarUrl)
   const statusText = !activeRunning
     ? '休息中'
     : liveActivity || (activeMode === 'life' && lifePaused ? '自主生活已暂停' : '在线')
@@ -406,10 +405,7 @@ export default function App(): React.JSX.Element {
   }
 
   return (
-    <div
-      className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground"
-      style={roleAccent ? ({ '--role': roleAccent } as React.CSSProperties) : undefined}
-    >
+    <div className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground">
       <NavRail
         view={view}
         onNavigate={setView}
@@ -447,39 +443,21 @@ export default function App(): React.JSX.Element {
           </div>
         ) : null}
 
-        <div className={view === 'chat' ? 'relative isolate flex h-full min-w-0 flex-1 flex-col' : 'hidden'}>
+        <div className={view === 'chat' ? 'flex h-full min-w-0 flex-1 flex-col' : 'hidden'}>
           {activeCard ? (
             <>
-              <div className="role-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-72" aria-hidden />
               <MainHeader
                 reserveWindowControls={reserveMainControls}
                 actions={
                   <>
-                    <div className="flex rounded-lg bg-secondary p-0.5">
-                      {(['agent', 'life'] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => void switchRoleMode(mode)}
-                          aria-pressed={activeMode === mode}
-                          className={cn(
-                            'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-                            activeMode === mode
-                              ? 'bg-accent text-foreground shadow-sm shadow-black/40'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          {mode === 'agent' ? 'Agent' : 'Life'}
-                        </button>
-                      ))}
-                    </div>
+                    <RoleModeSwitch value={activeMode} onChange={(mode) => void switchRoleMode(mode)} />
 
                     {!activeRunning ? (
                       <Button
                         type="button"
                         size="sm"
                         onClick={() => void toggleRunningFor(activeCard.id)}
-                        className="h-8 rounded-lg bg-role px-3 text-xs text-background hover:bg-role/90"
+                        className="h-8 px-3 text-xs"
                       >
                         <Play className="size-3.5 fill-current" />
                         唤醒
@@ -514,7 +492,7 @@ export default function App(): React.JSX.Element {
                   src={chatAvatarUrl}
                   region={activeCard.performance.avatar}
                   label={activeLabel}
-                  className="size-8 bg-role/15 text-[13px] font-medium text-role"
+                  className="size-8 bg-secondary text-[13px] font-medium text-foreground"
                 />
                 <div className="min-w-0 leading-tight">
                   <h1 className="truncate text-[15px] font-semibold">{activeLabel}</h1>
@@ -541,7 +519,7 @@ export default function App(): React.JSX.Element {
           ) : (
             <>
               <MainHeader reserveWindowControls={reserveMainControls}>
-                <h1 className="truncate text-sm font-semibold">对话</h1>
+                <h1 className="truncate text-[15px] font-semibold">对话</h1>
               </MainHeader>
               <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
                 <p className="text-sm font-medium">还没有创建角色</p>
@@ -619,7 +597,7 @@ export default function App(): React.JSX.Element {
           ) : (
             <div className="flex h-full w-full flex-col bg-background">
               <MainHeader reserveWindowControls={reserveMainControls}>
-                <h1 className="truncate text-sm font-semibold">设置</h1>
+                <h1 className="truncate text-[15px] font-semibold">设置</h1>
               </MainHeader>
             </div>
           )

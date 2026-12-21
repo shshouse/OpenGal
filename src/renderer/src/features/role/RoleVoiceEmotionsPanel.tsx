@@ -8,6 +8,7 @@ import type {
 } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
 
 const COMMON_VOICE_EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'shy'] as const
 
@@ -170,7 +171,7 @@ export function RoleVoiceEmotionsPanel({
   const emotionEntries = Object.entries(emotions)
 
   return (
-    <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
+    <div className="space-y-4 rounded-xl bg-card p-4">
       <div className="space-y-1">
         <div className="text-xs font-medium">角色音色与多情绪样本</div>
         <p className="text-xs text-muted-foreground">
@@ -179,48 +180,48 @@ export function RoleVoiceEmotionsPanel({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="space-y-1 text-xs">
+        <label className="space-y-1.5 text-xs">
           <span className="text-muted-foreground">语音方案</span>
-          <select
+          <NativeSelect
             value={engine}
             onChange={(e) => setEngine(e.target.value)}
-            className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+            className="h-8 text-xs"
           >
             <option value="">跟随全局设置</option>
             <option value="genie">Genie 本地模型</option>
             <option value="gpt-sovits">GPT-SoVITS 本地模型</option>
             <option value="openai-tts">云端语音</option>
-          </select>
+          </NativeSelect>
         </label>
-        <label className="space-y-1 text-xs">
+        <label className="space-y-1.5 text-xs">
           <span className="text-muted-foreground">样本语种</span>
-          <select
+          <NativeSelect
             value={referenceLanguage}
             onChange={(e) => setReferenceLanguage(e.target.value)}
-            className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+            className="h-8 text-xs"
           >
             <option value="ja">日语 (ja)</option>
             <option value="zh">中文 (zh)</option>
             <option value="en">英语 (en)</option>
-          </select>
+          </NativeSelect>
         </label>
-        <label className="space-y-1 text-xs">
+        <label className="space-y-1.5 text-xs">
           <span className="text-muted-foreground">合成语种</span>
-          <select
+          <NativeSelect
             value={outputLanguage}
             onChange={(e) => setOutputLanguage(e.target.value)}
-            className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+            className="h-8 text-xs"
           >
             <option value="auto">自动识别 (auto)</option>
             <option value="ja">日语 (ja)</option>
             <option value="zh">中文 (zh)</option>
             <option value="en">英语 (en)</option>
-          </select>
+          </NativeSelect>
         </label>
       </div>
 
       {engine === 'openai-tts' ? (
-        <label className="block space-y-1 text-xs">
+        <label className="block space-y-1.5 text-xs">
           <span className="text-muted-foreground">云端音色名称 (选填，如 nova / alloy)</span>
           <Input
             value={cloudVoice}
@@ -231,13 +232,13 @@ export function RoleVoiceEmotionsPanel({
         </label>
       ) : null}
 
-      <div className="space-y-2 rounded-md border bg-background p-3">
+      <div className="space-y-2 rounded-xl bg-background/70 p-3.5">
         <div className="text-xs font-medium">默认平静样本 (neutral 回退基准)</div>
         <div className="flex gap-2">
-          <select
+          <NativeSelect
             value={referenceAudio}
             onChange={(e) => setReferenceAudio(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs"
+            className="h-8 text-xs"
           >
             <option value="">选择角色目录内的音频样本...</option>
             {audioAssets.map((item) => (
@@ -245,7 +246,7 @@ export function RoleVoiceEmotionsPanel({
                 {item.relPath}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <Button
             type="button"
             variant="outline"
@@ -265,16 +266,16 @@ export function RoleVoiceEmotionsPanel({
         />
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium">分情绪参考样本 ({emotionEntries.length})</span>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {COMMON_VOICE_EMOTIONS.filter((e) => !emotions[e]).map((emo) => (
               <button
                 key={emo}
                 type="button"
                 onClick={() => addEmotionSlot(emo)}
-                className="rounded border bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+                className="rounded-lg bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 + {emo}
               </button>
@@ -283,11 +284,11 @@ export function RoleVoiceEmotionsPanel({
         </div>
 
         {emotionEntries.length > 0 ? (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {emotionEntries.map(([emo, sample]) => (
-              <div key={emo} className="space-y-2 rounded-md border bg-background p-3">
+              <div key={emo} className="space-y-2 rounded-xl bg-background/70 p-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                  <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-medium text-foreground">
                     {emo}
                   </span>
                   <div className="flex items-center gap-2">
@@ -295,7 +296,7 @@ export function RoleVoiceEmotionsPanel({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-6 px-2 text-xs"
+                      className="h-7 px-2 text-xs"
                       disabled={auditioningKey !== null}
                       onClick={() => void handleAudition(emo)}
                     >
@@ -313,10 +314,10 @@ export function RoleVoiceEmotionsPanel({
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <select
+                  <NativeSelect
                     value={sample.referenceAudio ?? ''}
                     onChange={(e) => upsertEmotion(emo, { referenceAudio: e.target.value })}
-                    className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs"
+                    className="h-8 text-xs"
                   >
                     <option value="">选择 {emo} 情绪参考音频...</option>
                     {audioAssets.map((item) => (
@@ -324,7 +325,7 @@ export function RoleVoiceEmotionsPanel({
                         {item.relPath}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <Button
                     type="button"
                     variant="outline"
@@ -364,13 +365,13 @@ export function RoleVoiceEmotionsPanel({
             value={newEmotionKey}
             onChange={(e) => setNewEmotionKey(e.target.value)}
             placeholder="自定义情绪标签名 (英文小写，如 calm)"
-            className="h-7 text-xs"
+            className="h-8 text-xs"
           />
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 shrink-0 text-xs"
+            className="h-8 shrink-0 text-xs"
             onClick={() => addEmotionSlot(newEmotionKey)}
           >
             <Plus className="size-3.5" />
@@ -379,7 +380,7 @@ export function RoleVoiceEmotionsPanel({
         </div>
       </div>
 
-      <div className="space-y-2 border-t pt-3">
+      <div className="space-y-2 border-t border-border/50 pt-3">
         <div className="flex gap-2">
           <Input
             value={auditionText}

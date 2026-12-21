@@ -48,9 +48,8 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
   ]
 
   return (
-    <div className="flex h-full w-full gap-4 overflow-auto bg-background p-4">
-      {/* 左主列 */}
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+    <div className="flex h-full w-full gap-5 overflow-auto bg-background p-5">
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
         {!hideBack ? (
           <Button variant="ghost" size="sm" className="self-start gap-1" onClick={onBack}>
             <ChevronLeft className="size-4" />
@@ -58,7 +57,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
           </Button>
         ) : null}
 
-        <div className="flex items-center justify-center overflow-hidden rounded-xl border bg-muted">
+        <div className="flex items-center justify-center overflow-hidden rounded-xl bg-sidebar">
           {images[active] && !mainError ? (
             <img
               src={images[active]}
@@ -68,7 +67,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
             />
           ) : (
             <div className="flex h-72 items-center justify-center">
-              <Package className="size-10 text-muted-foreground/40" />
+              <Package className="size-10 text-faint" />
             </div>
           )}
         </div>
@@ -83,8 +82,8 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
                   setMainError(false)
                 }}
                 className={cn(
-                  'h-14 w-20 shrink-0 overflow-hidden rounded border bg-muted',
-                  i === active && 'ring-1 ring-primary'
+                  'h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-sidebar transition-opacity',
+                  i === active ? 'ring-2 ring-foreground/70' : 'opacity-65 hover:opacity-100',
                 )}
               >
                 <img src={src} alt="" className="h-full w-full object-cover" />
@@ -93,8 +92,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
           </div>
         )}
 
-        {/* Tab 页 */}
-        <div className="flex items-center gap-6 border-b">
+        <div className="flex items-center gap-6 border-b border-border/50">
           {([
             { key: 'desc', icon: FileText, label: '描述' },
             { key: 'versions', icon: Layers, label: `版本（${versions.length}）` },
@@ -106,8 +104,8 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
               className={cn(
                 'flex items-center gap-1.5 border-b-2 pb-2.5 text-sm transition-colors',
                 tab === t.key
-                  ? 'border-primary font-medium text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'border-foreground font-medium text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
               <t.icon className="size-4" />
@@ -116,7 +114,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
           ))}
         </div>
 
-        <div className="rounded-xl border bg-card p-6">
+        <div className="rounded-xl bg-card p-6">
           {tab === 'desc' ? (
             mod.description ? (
               <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
@@ -160,52 +158,51 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
         </div>
       </div>
 
-      {/* 右侧信息卡 */}
       <aside className="w-80 shrink-0">
-        <div className="space-y-5 rounded-xl border bg-card p-5">
-          <h2 className="text-2xl font-bold">{mod.title}</h2>
+        <div className="space-y-5 rounded-xl bg-card p-5">
+          <h2 className="text-xl font-bold leading-snug">{mod.title}</h2>
 
-          <span className="inline-block rounded-md bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
+          <span className="inline-block rounded-md bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground">
             {mod.game?.name || 'OpenGal'}
           </span>
 
-          <div className="grid grid-cols-3 gap-2 border-y py-4">
+          <div className="grid grid-cols-3 gap-2 border-y border-border/50 py-4">
             {stats.map((s) => (
-              <div key={s.label} className="flex flex-col items-center gap-0.5">
-                <s.icon className="size-5 text-primary" />
-                <span className="text-lg font-semibold">{s.value}</span>
-                <span className="text-xs text-muted-foreground">{s.label}</span>
+              <div key={s.label} className="flex flex-col items-center gap-1">
+                <s.icon className="size-4 text-muted-foreground" />
+                <span className="text-base font-semibold tabular-nums">{s.value}</span>
+                <span className="text-xs text-faint">{s.label}</span>
               </div>
             ))}
           </div>
 
-          <Button className="h-11 w-full gap-2 text-sm" onClick={() => onGet(mod)}>
+          <Button className="h-10 w-full gap-2 text-sm" onClick={() => onGet(mod)}>
             <CircleCheck className="size-4" />
             一键安装
           </Button>
 
-          <div className="space-y-2 border-t pt-4">
-            <h4 className="text-sm font-medium">作者</h4>
+          <div className="space-y-2 border-t border-border/50 pt-4">
+            <h4 className="text-xs font-medium text-muted-foreground">作者</h4>
             <div className="flex items-center gap-2.5">
               {mod.author?.avatar_url ? (
-                <img src={mod.author.avatar_url} alt="" className="size-10 rounded-full" />
+                <img src={mod.author.avatar_url} alt="" className="size-9 rounded-full" />
               ) : (
-                <User className="size-8 text-muted-foreground" />
+                <User className="size-7 text-muted-foreground" />
               )}
-              <span className="font-medium">{mod.author?.username || '匿名'}</span>
+              <span className="text-sm font-medium">{mod.author?.username || '匿名'}</span>
               {mod.source_info?.source_type === 'original' && (
-                <span className="text-xs text-emerald-500">原创</span>
+                <span className="text-xs text-emerald-400">原创</span>
               )}
               {mod.source_info?.source_type === 'repost' && (
-                <span className="text-xs text-amber-500">转载</span>
+                <span className="text-xs text-amber-400">转载</span>
               )}
             </div>
           </div>
 
           {publishDate && (
-            <div className="flex items-center justify-between border-t pt-4 text-sm">
+            <div className="flex items-center justify-between border-t border-border/50 pt-4 text-xs">
               <span className="text-muted-foreground">发布时间</span>
-              <span>{publishDate}</span>
+              <span className="tabular-nums">{publishDate}</span>
             </div>
           )}
         </div>

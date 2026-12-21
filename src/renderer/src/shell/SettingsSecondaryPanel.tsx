@@ -32,14 +32,11 @@ interface Props {
 export function SettingsSecondaryPanel({ tab, onSelectTab }: Props): React.JSX.Element {
   return (
     <div className="flex h-full flex-col">
-      <div
-        style={DRAG}
-        className="flex h-12 shrink-0 items-center border-b px-3"
-      >
-        <span className="text-xs font-semibold">设置</span>
+      <div style={DRAG} className="flex h-12 shrink-0 items-center px-4">
+        <span className="text-[15px] font-semibold">设置</span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
         <div className="space-y-0.5">
           {SETTINGS_SECTIONS.map((section) => {
             const Icon = SECTION_ICONS[section.value] ?? Users
@@ -51,10 +48,10 @@ export function SettingsSecondaryPanel({ tab, onSelectTab }: Props): React.JSX.E
                 onClick={() => onSelectTab(section.value)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors',
+                  'flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
                   active
-                    ? 'bg-accent font-medium text-foreground'
-                    : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                    ? 'bg-secondary font-medium text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
                 )}
               >
                 <Icon className="size-4 shrink-0" />

@@ -231,10 +231,10 @@ export function LogsPanel({
           else setConfirmClear(true)
         }}
         className={cn(
-          'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors',
+          'flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs transition-colors',
           confirmClear
             ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25'
-            : 'text-muted-foreground hover:bg-accent hover:text-red-400',
+            : 'text-muted-foreground hover:bg-secondary hover:text-red-400',
         )}
       >
         <Trash2 className="size-3.5" />
@@ -279,7 +279,7 @@ export function LogsPanel({
         </header>
       ) : (
         <MainHeader reserveWindowControls={reserveWindowControls} actions={headerActions}>
-          <h1 className="text-sm font-semibold">运行日志</h1>
+          <h1 className="text-[15px] font-semibold">运行日志</h1>
           <span className="text-xs tabular-nums text-muted-foreground">
             {flash ??
               (filtered.length !== entries.length
@@ -290,7 +290,7 @@ export function LogsPanel({
             <button
               type="button"
               onClick={onlyErrorLevel}
-              className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-xs text-red-400 transition-colors hover:bg-red-500/20"
+              className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs text-red-400 transition-colors hover:bg-red-500/25"
               title="只看错误"
             >
               {errorCount} 个错误
@@ -383,7 +383,7 @@ export function LogsPanel({
         >
           {filtered.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-              <div className="flex size-11 items-center justify-center rounded-xl border bg-muted/40">
+              <div className="flex size-11 items-center justify-center rounded-xl bg-secondary">
                 {emptyAll ? (
                   <ScrollText className="size-5 text-muted-foreground" />
                 ) : (
@@ -428,7 +428,7 @@ export function LogsPanel({
                   <button
                     type="button"
                     onClick={() => setShown((n) => n + PAGE_SIZE)}
-                    className="rounded-md border px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="rounded-lg bg-secondary px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   >
                     显示更早的 {Math.min(PAGE_SIZE, filtered.length - visible.length)} 条
                   </button>
@@ -446,7 +446,7 @@ export function LogsPanel({
           <button
             type="button"
             onClick={jumpToLatest}
-            className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-muted px-3 py-1.5 text-xs text-foreground shadow-lg transition-colors hover:bg-accent"
+            className="absolute bottom-4 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-popover px-3.5 text-xs text-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08] transition-colors hover:bg-accent"
           >
             <ArrowUp className="size-3" />
             {unseen > 0 ? `回到最新 · ${unseen} 条新日志` : '回到最新'}
@@ -473,7 +473,7 @@ function HeaderButton({
       type="button"
       onClick={onClick}
       title={label}
-      className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
     >
       <Icon className="size-3.5" />
       {iconOnly ? null : label}
@@ -524,7 +524,7 @@ const LogRow = React.memo(function LogRow({ entry, query, compact = false, expan
         </div>
         {hasDetails ? (
           expanded ? (
-            <pre className="mb-1 mt-1 whitespace-pre-wrap break-all rounded border border-border/60 bg-muted/30 px-2 py-1.5 text-xs leading-[16px] text-muted-foreground">
+            <pre className="mb-1 mt-1 whitespace-pre-wrap break-all rounded-lg bg-card px-2.5 py-2 text-xs leading-[16px] text-muted-foreground">
               {highlight(entry.details ?? '', query)}
             </pre>
           ) : (

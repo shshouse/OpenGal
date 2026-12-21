@@ -48,7 +48,7 @@ const CARD_FIELD_MAP: Partial<Record<keyof TTSConfig, string>> = {
 
 function CardTag() {
   return (
-    <span className="ml-1 rounded bg-primary/15 px-1 py-0.5 text-xs text-primary">角色卡</span>
+    <span className="ml-1.5 rounded-md bg-accent px-1.5 py-0.5 text-xs text-foreground">角色卡</span>
   )
 }
 
@@ -291,14 +291,14 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
       </div>
 
       {activeRole && cardVoice && (
-        <div className="text-xs text-muted-foreground bg-muted/30 rounded px-3 py-2">
+        <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
           当前角色「{activeRole.displayName ?? activeRole.name}」的语音由角色卡提供
           （{activeRole.voice?.configRef}）。带「角色卡」标记的字段以卡为准（灰显不可编辑，
           修改需编辑卡内配置）；其余字段为全局默认值。
         </div>
       )}
       {activeRole?.voice?.configRef && !cardVoice && (
-        <div className="text-xs text-amber-600 dark:text-amber-400 bg-muted/30 rounded px-3 py-2">
+        <div className="rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
           当前角色的语音配置（{activeRole.voice.configRef}）读取失败：合成时将使用下方全局值
           或无参考文本模式。
         </div>
@@ -319,7 +319,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
         <label className="text-xs font-medium text-muted-foreground">
           引擎
           {cardEngine && (
-            <span className="ml-1 rounded bg-primary/15 px-1 py-0.5 text-xs text-primary">
+            <span className="ml-1.5 rounded-md bg-accent px-1.5 py-0.5 text-xs text-foreground">
               角色模型: {cardEngine}
             </span>
           )}
@@ -339,13 +339,13 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
       </div>
 
       {engineMismatch && (
-        <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded px-3 py-2">
+        <div className="rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
           当前角色模型为 {cardEngine} 格式，与所选引擎不匹配，该角色的回复将没有语音。
         </div>
       )}
 
       {form.provider === 'genie' && (
-        <div className="text-xs text-muted-foreground bg-muted/30 rounded px-3 py-2">
+        <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
           Genie 需使用 ONNX 格式模型权重（可通过 scripts/tts/convert_to_onnx.py 转换）。
         </div>
       )}
@@ -533,7 +533,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
         </div>
       )}
 
-      <div className="flex items-center gap-2 pt-2 border-t flex-wrap">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
         <span className="text-xs font-medium">
           <span className="text-muted-foreground">TTS 服务: </span>
           {health === 'unknown' && <span className="text-muted-foreground">检测中...</span>}
@@ -568,7 +568,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
       </div>
 
       {portMismatch && (
-        <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded px-3 py-2">
+        <div className="rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
           端口（{formPort}）与服务监听端口（{serverPort}）不一致，请重启服务。
         </div>
       )}
@@ -587,19 +587,19 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
       </div>
 
       {logVisible && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-lg shadow-xl w-full max-w-3xl max-h-[80vh] flex flex-col border">
-            <div className="flex items-center justify-between px-4 py-2 border-b">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[80vh] w-full max-w-3xl flex-col rounded-2xl bg-popover shadow-2xl shadow-black/60 ring-1 ring-white/[0.08]">
+            <div className="flex items-center justify-between border-b border-border/50 px-5 py-3">
               <span className="text-sm font-semibold">TTS 服务日志</span>
               <Button size="sm" variant="ghost" onClick={() => setLogVisible(false)}>
                 关闭
               </Button>
             </div>
-            <pre className="flex-1 overflow-auto p-4 text-xs font-mono whitespace-pre-wrap break-all">
+            <pre className="flex-1 overflow-auto whitespace-pre-wrap break-all p-5 font-mono text-xs">
               {logText || '(暂无日志)'}
             </pre>
-            <div className="px-4 py-2 border-t flex justify-end gap-2">
-              <Button size="sm" variant="outline" onClick={handleViewLog}>
+            <div className="flex justify-end gap-2 border-t border-border/50 px-5 py-3">
+              <Button size="sm" variant="secondary" onClick={handleViewLog}>
                 刷新
               </Button>
             </div>

@@ -132,12 +132,12 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
       {error ? (
-        <div role="alert" className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
+        <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       ) : null}
       {notice ? (
-        <div className="rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
+        <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
           {notice}
         </div>
       ) : null}
@@ -149,8 +149,10 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
             type="button"
             onClick={() => void switchMode('agent')}
             className={cn(
-              'flex flex-col items-start gap-1 rounded-lg border p-3.5 text-left transition-colors',
-              currentMode === 'agent' ? 'border-brand bg-brand/10' : 'bg-card hover:bg-accent/50',
+              'flex flex-col items-start gap-1.5 rounded-xl p-4 text-left transition-colors',
+              currentMode === 'agent'
+                ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
+                : 'bg-card hover:bg-secondary',
             )}
           >
             <span className="text-sm font-medium">Agent</span>
@@ -163,8 +165,10 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
             type="button"
             onClick={() => void switchMode('life')}
             className={cn(
-              'flex flex-col items-start gap-1 rounded-lg border p-3.5 text-left transition-colors',
-              currentMode === 'life' ? 'border-brand bg-brand/10' : 'bg-card hover:bg-accent/50',
+              'flex flex-col items-start gap-1.5 rounded-xl p-4 text-left transition-colors',
+              currentMode === 'life'
+                ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
+                : 'bg-card hover:bg-secondary',
             )}
           >
             <span className="text-sm font-medium">Life</span>
@@ -176,13 +180,13 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
       </section>
 
       {currentMode === 'life' ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card p-4">
           <div className="min-w-[200px] flex-1">
             <div className="flex items-center gap-2">
               <span
                 className={cn(
                   'size-2 rounded-full',
-                  running && !lifePaused ? 'bg-brand' : 'bg-muted-foreground/40',
+                  running && !lifePaused ? 'bg-online' : 'bg-faint',
                 )}
               />
               <span className="text-sm font-medium">
@@ -230,7 +234,7 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
         </section>
       ) : null}
 
-      <section className="flex flex-col gap-3 border-t pt-5">
+      <section className="flex flex-col gap-4 border-t border-border/50 pt-6">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">实时体征与关系阶段</h2>
           <Button type="button" variant="ghost" size="sm" onClick={() => void loadData()}>
@@ -239,18 +243,18 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
           </Button>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 rounded-lg border bg-card p-3.5">
+        <div className="grid grid-cols-3 gap-4 rounded-xl bg-card p-4">
           <div>
             <span className="text-xs text-muted-foreground">当前心情</span>
-            <p className="mt-0.5 text-sm font-medium">{moodText}</p>
+            <p className="mt-1 text-sm font-medium">{moodText}</p>
           </div>
           <div>
             <span className="text-xs text-muted-foreground">当前精力</span>
-            <p className="mt-0.5 text-sm font-medium tabular-nums">{state?.energy ?? 85} / 100</p>
+            <p className="mt-1 text-sm font-medium tabular-nums">{state?.energy ?? 85} / 100</p>
           </div>
           <div>
             <span className="text-xs text-muted-foreground">当下动态</span>
-            <p className="mt-0.5 truncate text-sm font-medium">{state?.currentActivity ?? '待命'}</p>
+            <p className="mt-1 truncate text-sm font-medium">{state?.currentActivity ?? '待命'}</p>
           </div>
         </div>
 
