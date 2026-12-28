@@ -123,134 +123,209 @@ export function ChatComposerBar({ compact = false, className, placeholder }: Pro
   }
 
   const hintError = error || persistError
+  const hasAttachments = pendingImages.images.length > 0 || Boolean(pendingImages.notice)
+  const resolvedPlaceholder =
+    placeholder ??
+    (!role
+      ? '先创建或选择一个角色'
+      : !running
+        ? `${label}休息中，唤醒后开始对话`
+        : `和${label}说点什么…`)
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key !== 'Enter' || e.shiftKey) return
+    const native = e.nativeEvent
+    const inComposition =
+      composingRef.current ||
+      native.isComposing ||
+      native.keyCode === 229 ||
+      Date.now() - compositionEndAtRef.current < COMPOSITION_GUARD_MS
+    if (inComposition) return
+    e.preventDefault()
+    handleSend()
+  }
+
+  const fileInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept="image/*"
+      multiple
+      hidden
+      onChange={(e) => {
+        pendingImages.handleFiles(e.target.files)
+        e.target.value = ''
+      }}
+    />
+  )
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       {hintError ? (
         <div
           role="alert"
-          className="rounded-xl bg-destructive/10 px-3.5 py-2 text-xs text-destructive"
+          className="rounded-md border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive"
         >
           {hintError}
         </div>
       ) : null}
 
       {asrPartial ? (
-        <div className="truncate rounded-xl bg-secondary px-3.5 py-1.5 text-xs text-muted-foreground">
+        <div className="truncate rounded-md border border-border bg-card px-3 py-1.5 font-mono text-xs text-muted-foreground">
           正在识别：{asrPartial}
         </div>
       ) : wakeHint ? (
-        <div className="truncate rounded-xl bg-secondary px-3.5 py-1.5 text-xs text-muted-foreground">
+        <div className="truncate rounded-md border border-border bg-card px-3 py-1.5 font-mono text-xs text-muted-foreground">
           {wakeHint}
         </div>
       ) : null}
 
-      {pendingImages.images.length > 0 || pendingImages.notice ? (
-        <div className="rounded-xl bg-secondary px-2.5 pt-1.5">
-          <PendingImagesBar pending={pendingImages} />
-        </div>
-      ) : null}
-
-      <div
-        className={cn(
-          'flex items-end gap-1 text-popover-foreground',
-          compact
-            ? 'rounded-[20px] bg-popover/95 px-2 py-1.5 shadow-xl shadow-black/50 ring-1 ring-white/[0.08]'
-            : 'rounded-[22px] bg-secondary py-1.5 pl-2 pr-1.5',
-        )}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            pendingImages.handleFiles(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={!canInteract || isSending}
-          title="添加图片"
-          aria-label="添加图片"
-          className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-        >
-          <ImagePlus className="size-4" />
-        </Button>
-
-        <Textarea
-          rows={1}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onPaste={pendingImages.handlePaste}
-          onCompositionStart={() => {
-            composingRef.current = true
-          }}
-          onCompositionEnd={() => {
-            composingRef.current = false
-            compositionEndAtRef.current = Date.now()
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey) return
-            const native = e.nativeEvent
-            const inComposition =
-              composingRef.current ||
-              native.isComposing ||
-              native.keyCode === 229 ||
-              Date.now() - compositionEndAtRef.current < COMPOSITION_GUARD_MS
-            if (inComposition) return
-            e.preventDefault()
-            handleSend()
-          }}
-          placeholder={
-            placeholder ??
-            (!role
-              ? '先创建或选择一个角色'
-              : !running
-                ? `${label}休息中，唤醒后开始对话`
-                : `和${label}说点什么…`)
-          }
-          disabled={!canInteract}
-          className={cn(
-            'max-h-[240px] min-h-[36px] flex-1 resize-none bg-transparent px-1.5 py-[7px] ring-0 placeholder:text-faint focus-visible:bg-transparent focus-visible:ring-0',
-            compact ? 'text-sm' : 'text-[15px]',
-          )}
-        />
-
-        <div className="flex shrink-0 items-center gap-1">
-          {canInteract ? <MicButton /> : null}
-          {isSending ? (
+      {compact ? (
+        <>
+          {hasAttachments ? (
+            <div className="geist-float rounded-lg px-2 pt-1.5">
+              <PendingImagesBar pending={pendingImages} />
+            </div>
+          ) : null}
+          <div className="geist-float flex items-end gap-1 rounded-lg px-1.5 py-1">
+            {fileInput}
             <Button
               type="button"
-              variant="destructive"
+              variant="ghost"
               size="icon"
-              onClick={abortCurrentTurn}
-              title="停止回复"
-              aria-label="停止回复"
-              className="size-9 rounded-full"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={!canInteract || isSending}
+              title="添加图片"
+              aria-label="添加图片"
+              className="size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
             >
-              <Square className="size-3.5 fill-current" />
+              <ImagePlus className="size-3.5" />
             </Button>
-          ) : (
-            <Button
-              type="button"
-              size="icon"
-              onClick={handleSend}
-              disabled={!canInteract || (!draft.trim() && pendingImages.images.length === 0)}
-              title="发送"
-              aria-label="发送"
-              className="size-9 rounded-full"
-            >
-              <ArrowUp className="size-4" strokeWidth={2.25} />
-            </Button>
-          )}
+
+            <Textarea
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onPaste={pendingImages.handlePaste}
+              onCompositionStart={() => {
+                composingRef.current = true
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false
+                compositionEndAtRef.current = Date.now()
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder={resolvedPlaceholder}
+              disabled={!canInteract}
+              className="max-h-[160px] min-h-[28px] flex-1 resize-none border-0 bg-transparent px-1.5 py-1 text-xs ring-0 hover:border-0 focus-visible:border-0 focus-visible:ring-0"
+            />
+
+            <div className="flex shrink-0 items-center gap-1">
+              {canInteract ? <MicButton /> : null}
+              {isSending ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="icon"
+                  onClick={abortCurrentTurn}
+                  title="停止回复"
+                  aria-label="停止回复"
+                  className="size-7 rounded-md"
+                >
+                  <Square className="size-3 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="icon"
+                  onClick={handleSend}
+                  disabled={!canInteract || (!draft.trim() && pendingImages.images.length === 0)}
+                  title="发送"
+                  aria-label="发送"
+                  className="size-7 rounded-md"
+                >
+                  <ArrowUp className="size-3.5" strokeWidth={2.25} />
+                </Button>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-col rounded-lg border border-input bg-card shadow-surface transition-[border-color,box-shadow] focus-within:border-foreground/50 focus-within:ring-2 focus-within:ring-foreground/10">
+          {fileInput}
+          {hasAttachments ? (
+            <div className="border-b border-border px-2.5 pt-2">
+              <PendingImagesBar pending={pendingImages} />
+            </div>
+          ) : null}
+
+          <Textarea
+            rows={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onPaste={pendingImages.handlePaste}
+            onCompositionStart={() => {
+              composingRef.current = true
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false
+              compositionEndAtRef.current = Date.now()
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={resolvedPlaceholder}
+            disabled={!canInteract}
+            className="max-h-[220px] min-h-[44px] w-full resize-none border-0 bg-transparent px-3.5 pb-1 pt-2.5 text-[14px] leading-relaxed ring-0 hover:border-0 focus-visible:border-0 focus-visible:ring-0"
+          />
+
+          <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={!canInteract || isSending}
+                title="添加图片"
+                aria-label="添加图片"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-transparent px-2 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              >
+                <ImagePlus className="size-3.5" />
+                <span>图片</span>
+              </button>
+              <span className="hidden font-mono text-[11px] text-faint sm:inline">
+                Enter 发送 · Shift + Enter 换行
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {canInteract ? <MicButton /> : null}
+              {isSending ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="icon"
+                  onClick={abortCurrentTurn}
+                  title="停止回复"
+                  aria-label="停止回复"
+                  className="size-7 rounded-md"
+                >
+                  <Square className="size-3 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="icon"
+                  onClick={handleSend}
+                  disabled={!canInteract || (!draft.trim() && pendingImages.images.length === 0)}
+                  title="发送"
+                  aria-label="发送"
+                  className="size-7 rounded-md"
+                >
+                  <ArrowUp className="size-3.5" strokeWidth={2.25} />
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

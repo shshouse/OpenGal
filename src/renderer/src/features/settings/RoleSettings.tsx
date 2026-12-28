@@ -32,13 +32,13 @@ export function RoleSettings() {
       </div>
 
       {error && (
-        <div className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       )}
 
       {list.length === 0 && !loading && (
-        <div className="rounded-xl bg-card px-4 py-8 text-center text-xs text-muted-foreground">
+        <div className="geist-surface px-4 py-8 text-center text-xs text-muted-foreground">
           mods/role-card 下未发现可用角色卡
         </div>
       )}
@@ -53,10 +53,10 @@ export function RoleSettings() {
               key={card.id}
               onClick={() => void setActive(card.id)}
               className={cn(
-                'flex items-start gap-3 rounded-xl p-4 text-left transition-colors',
+                'flex items-start gap-3 rounded-lg border p-4 text-left transition-colors',
                 active
-                  ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
-                  : 'bg-card hover:bg-secondary',
+                  ? 'border-foreground/55 bg-secondary shadow-surface'
+                  : 'border-border bg-card hover:border-foreground/25 hover:bg-secondary/60',
               )}
             >
               <RoleAvatar
@@ -73,20 +73,20 @@ export function RoleSettings() {
                 <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                   {card.persona.description || card.persona.personality}
                 </span>
-                <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
-                  <span className="rounded-md bg-secondary px-2 py-0.5">
+                <div className="mt-0.5 flex flex-wrap gap-1.5 font-mono text-[11px] text-muted-foreground">
+                  <span className="rounded border border-border bg-background px-2 py-0.5">
                     TTS: {card.voice?.engine ?? '—'}
                   </span>
-                  <span className="rounded-md bg-secondary px-2 py-0.5">
+                  <span className="rounded border border-border bg-background px-2 py-0.5">
                     语言: {card.language || '未指定'}
                   </span>
                   {card.llm?.provider && (
-                    <span className="rounded-md bg-secondary px-2 py-0.5">
+                    <span className="rounded border border-border bg-background px-2 py-0.5">
                       LLM: {card.llm.provider}
                     </span>
                   )}
                   {card.windowMode && (
-                    <span className="rounded-md bg-secondary px-2 py-0.5">
+                    <span className="rounded border border-border bg-background px-2 py-0.5">
                       {card.windowMode}
                     </span>
                   )}

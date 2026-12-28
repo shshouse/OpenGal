@@ -122,7 +122,7 @@ export function RoleStageCanvas({
           src={role.avatarFileUrl ?? null}
           region={role.performance.avatar}
           label={label}
-          className="size-24 rounded-2xl border text-2xl font-semibold"
+          className="size-20 rounded-lg text-xl font-semibold"
         />
         <div className="text-sm font-medium">{label}</div>
         <p className="max-w-[200px] text-xs leading-relaxed text-muted-foreground">

@@ -127,17 +127,19 @@ export class WindowManager {
       if (this.main.isMinimized()) this.main.restore()
       this.main.show()
       this.main.focus()
+      setUIState({ window: { open: true } })
       return this.main
     }
 
+    const initialBounds = mainWindowBounds(getUIState().window)
     this.main = new BrowserWindow({
-      ...mainWindowBounds(getUIState().window),
+      ...initialBounds,
       minWidth: 960,
       minHeight: 640,
       show: false,
       frame: false,
       autoHideMenuBar: true,
-      backgroundColor: '#0b0b12',
+      backgroundColor: '#000000',
       icon: windowIcon,
       webPreferences: {
         preload: this.deps.preloadPath,
@@ -145,6 +147,15 @@ export class WindowManager {
         nodeIntegration: false,
         sandbox: true
       }
+    })
+    setUIState({
+      window: {
+        x: initialBounds.x,
+        y: initialBounds.y,
+        width: initialBounds.width ?? 1200,
+        height: initialBounds.height ?? 780,
+        open: true,
+      },
     })
 
     this.main.on('ready-to-show', () => {
@@ -157,6 +168,7 @@ export class WindowManager {
       if (this.deps.isQuitting()) return
       event.preventDefault()
       this.main?.hide()
+      setUIState({ window: { open: false } })
     })
     this.main.webContents.setWindowOpenHandler((details) => {
       void shell.openExternal(details.url)
@@ -388,7 +400,9 @@ export class WindowManager {
       this.mateDrawerOpen = false
       this.mateDragCursor = null
       this.mateDragBounds = null
-      setUIState({ mate: { open: false, locked: this.mateLocked } })
+      if (!this.deps.isQuitting()) {
+        setUIState({ mate: { open: false, locked: this.mateLocked } })
+      }
       this.mate = null
       this.broadcastMateStatus(false)
     })

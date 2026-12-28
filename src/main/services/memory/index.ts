@@ -144,6 +144,13 @@ function formatMessageTime(ts: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+function formatRecallRole(role: string): string {
+  if (role === 'user') return '用户'
+  if (role === 'assistant') return '你'
+  if (role === 'observation') return '你看到的'
+  return role
+}
+
 async function recallFromMemoryVectors(
   roleId: string,
   query: string,
@@ -166,7 +173,7 @@ async function recallFromMemoryVectors(
     for (const row of memoryEvidence(roleId, hit.id, 2)) {
       const text = visibleMessageText(row.content).trim()
       if (!text) continue
-      const line = `[${formatMessageTime(row.ts)}] ${row.role}: ${text}`
+      const line = `[${formatMessageTime(row.ts)}] ${formatRecallRole(row.role)}: ${text}`
       if (used + line.length > charCap) break
       lines.push(line)
       used += line.length
@@ -199,7 +206,7 @@ export async function recallVerbatim(
   for (const row of rows) {
     const text = visibleMessageText(row.content).trim()
     if (!text) continue
-    const line = `[${formatMessageTime(row.ts)}] ${row.role}: ${text}`
+    const line = `[${formatMessageTime(row.ts)}] ${formatRecallRole(row.role)}: ${text}`
     if (used + line.length > charCap) break
     lines.push(line)
     used += line.length

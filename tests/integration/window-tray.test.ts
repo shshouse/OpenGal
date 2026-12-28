@@ -87,6 +87,15 @@ vi.mock('electron', () => {
       }
     }
 
+    destroy(): void {
+      if (this.destroyed) return
+      this.destroyed = true
+      this.emit('closed', {
+        defaultPrevented: false,
+        preventDefault() {},
+      })
+    }
+
     show(): void { this.visible = true }
     hide(): void { this.visible = false }
     focus(): void { this.focused = true }
@@ -169,12 +178,19 @@ vi.mock('@electron-toolkit/utils', () => ({ is: { dev: true } }))
 vi.mock('../../src/main/services/config/uiState', () => ({
   getUIState: () => state.uiState,
   setUIState: (patch: Record<string, unknown>) => {
+    if (patch.window && typeof patch.window === 'object') {
+      state.uiState = {
+        ...state.uiState,
+        window: { ...((state.uiState.window as Record<string, unknown>) ?? {}), ...(patch.window as Record<string, unknown>) },
+      }
+    }
     if (patch.mate && typeof patch.mate === 'object') {
       state.uiState = {
         ...state.uiState,
         mate: { ...((state.uiState.mate as Record<string, unknown>) ?? {}), ...(patch.mate as Record<string, unknown>) },
       }
-    } else {
+    }
+    if (!patch.window && !patch.mate) {
       state.uiState = { ...state.uiState, ...patch }
     }
     return state.uiState
@@ -335,5 +351,22 @@ describe('main window tray lifecycle', () => {
     expect(manager.getMateLocked()).toBe(false)
     expect(mateWin.resizable).toBe(true)
     expect(manager.resizeMateByWheel(-120)).not.toBeNull()
+  })
+
+  it('持久化记录主窗口与桌面模式的开关状态，且应用退出销毁窗口时不冲掉退出前状态', () => {
+    const { manager, setQuitting } = setup()
+    expect((state.uiState.window as { open?: boolean })?.open).toBe(true)
+
+    // 开启桌面模式，再把主窗口隐藏到托盘 -> 记录 window.open=false, mate.open=true
+    manager.openMateWindow()
+    expect((state.uiState.mate as { open?: boolean })?.open).toBe(true)
+    manager.closeMain()
+    expect((state.uiState.window as { open?: boolean })?.open).toBe(false)
+
+    // 应用退出时 closeAllForQuit 销毁窗口，不能把 mate.open 覆盖成 false
+    setQuitting(true)
+    manager.closeAllForQuit()
+    expect((state.uiState.mate as { open?: boolean })?.open).toBe(true)
+    expect((state.uiState.window as { open?: boolean })?.open).toBe(false)
   })
 })

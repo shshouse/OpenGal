@@ -14,7 +14,7 @@ interface Props {
 }
 
 const ITEM =
-  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors hover:bg-accent [&_svg]:size-3.5 [&_svg]:shrink-0'
+  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent [&_svg]:size-3.5 [&_svg]:shrink-0'
 
 export function ChatHeaderMenu({
   running,
@@ -45,14 +45,16 @@ export function ChatHeaderMenu({
           title="更多"
           aria-label="更多"
           className={cn(
-            'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-            open && 'bg-accent text-foreground',
+            'flex size-8 items-center justify-center rounded-md border transition-colors',
+            open
+              ? 'border-border bg-accent text-foreground'
+              : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground',
           )}
         >
           <MoreHorizontal className="size-4" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-60 rounded-xl p-1.5">
+      <PopoverContent align="end" sideOffset={6} className="w-60 p-1.5">
         {running ? (
           <button type="button" className={ITEM} onClick={() => act(onToggleRunning)}>
             <Moon />
@@ -70,7 +72,12 @@ export function ChatHeaderMenu({
         <div className="my-1 h-px bg-border" />
         <button
           type="button"
-          className={cn(ITEM, confirmClear ? 'bg-destructive/15 text-destructive hover:bg-destructive/20' : 'text-red-400')}
+          className={cn(
+            ITEM,
+            confirmClear
+              ? 'bg-destructive/15 text-destructive hover:bg-destructive/20'
+              : 'text-destructive hover:bg-destructive/10',
+          )}
           onClick={() => (confirmClear ? act(onClear) : setConfirmClear(true))}
         >
           <Trash2 />

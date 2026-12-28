@@ -117,6 +117,14 @@ export default function App(): React.JSX.Element {
     [],
   )
 
+  React.useEffect(
+    () =>
+      window.opengal.config?.onChanged?.((next) => {
+        setConfig(next)
+      }) ?? (() => {}),
+    [],
+  )
+
   React.useEffect(() => {
     void (async () => {
       if (!window.opengal.config?.get) return
@@ -467,11 +475,13 @@ export default function App(): React.JSX.Element {
                     <button
                       type="button"
                       onClick={toggleStage}
-                      title={stageOpen ? '收起立绘' : '展开立绘'}
-                      aria-label={stageOpen ? '收起立绘' : '展开立绘'}
+                      title={stageOpen ? '收起角色立绘' : '展开角色立绘'}
+                      aria-label={stageOpen ? '收起角色立绘' : '展开角色立绘'}
                       className={cn(
-                        'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                        stageOpen && 'text-foreground',
+                        'flex size-8 items-center justify-center rounded-md border transition-colors',
+                        stageOpen
+                          ? 'border-border bg-accent text-foreground'
+                          : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground',
                       )}
                     >
                       {stageOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
@@ -492,14 +502,14 @@ export default function App(): React.JSX.Element {
                   src={chatAvatarUrl}
                   region={activeCard.performance.avatar}
                   label={activeLabel}
-                  className="size-8 bg-secondary text-[13px] font-medium text-foreground"
+                  className="size-7 text-xs font-medium text-foreground"
                 />
-                <div className="min-w-0 leading-tight">
-                  <h1 className="truncate text-[15px] font-semibold">{activeLabel}</h1>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <h1 className="truncate text-sm font-semibold tracking-tight">{activeLabel}</h1>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                     <span className={cn('size-1.5 shrink-0 rounded-full', activeRunning ? 'bg-online' : 'bg-faint')} />
-                    <span className="truncate">{statusText}</span>
-                  </p>
+                    <span className="max-w-[180px] truncate">{statusText}</span>
+                  </span>
                 </div>
               </MainHeader>
 
@@ -510,8 +520,8 @@ export default function App(): React.JSX.Element {
                   avatarRegion={activeCard.performance.avatar}
                 />
               </div>
-              <div className="shrink-0 px-5 pb-4 pt-1">
-                <div className="mx-auto w-full max-w-[800px]">
+              <div className="shrink-0 px-6 pb-5 pt-2">
+                <div className="mx-auto w-full max-w-[760px]">
                   <ChatComposerBar />
                 </div>
               </div>
@@ -519,17 +529,19 @@ export default function App(): React.JSX.Element {
           ) : (
             <>
               <MainHeader reserveWindowControls={reserveMainControls}>
-                <h1 className="truncate text-[15px] font-semibold">对话</h1>
+                <h1 className="truncate text-sm font-semibold tracking-tight">对话</h1>
               </MainHeader>
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-                <p className="text-sm font-medium">还没有创建角色</p>
-                <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
-                  先从本地已下载的角色卡或空白设定创建一个角色，她就会出现在你的桌面与工作台中。
-                </p>
-                <Button type="button" size="sm" onClick={() => setView('create')}>
-                  <Plus className="size-4" />
-                  立即创建角色
-                </Button>
+              <div className="flex flex-1 flex-col items-center justify-center px-6">
+                <div className="geist-surface flex max-w-md flex-col items-center gap-3 px-8 py-9 text-center">
+                  <p className="text-sm font-semibold">还没有创建角色</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    先从本地已下载的角色卡或空白设定创建一个角色，她就会出现在你的桌面与工作台中。
+                  </p>
+                  <Button type="button" size="sm" onClick={() => setView('create')} className="mt-1">
+                    <Plus className="size-3.5" />
+                    立即创建角色
+                  </Button>
+                </div>
               </div>
             </>
           )}

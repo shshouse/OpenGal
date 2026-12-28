@@ -1,4 +1,5 @@
 import { desktopCapturer, app, screen } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import fg from 'fast-glob'
 import { registerTool } from './registry'
@@ -8,15 +9,23 @@ import {
   lookScreenSchema,
   readWebPageSchema,
   recallMemorySchema,
+  recallSceneSchema,
   screenshotSchema,
   webSearchSchema,
 } from './schemas'
 import { sanitizeWebText, wrapWebContent, MAX_SNIPPET_CHARS } from './webFirewall'
 import { readConfig } from '../config/store'
 import { getMemoryBlock, recallVerbatim } from '../memory'
+import { memoryDbReady, searchMessages, visibleMessageText } from '../memory/db'
+import { resolveRoleAttachmentPath, SELF_ATTACHMENT_PREFIX } from '../infra/media'
 import { logBus } from '../infra/logBus'
 import { isScreenWatchEnabled, lookAtScreen } from '../perception/screenWatch'
-import { SCREEN_FALLBACK_MARKER, SCREEN_FRAME_MARKER, SCREEN_SHEET_MARKER } from '@shared/presence/screen'
+import {
+  SCENE_RECALL_MARKER,
+  SCREEN_FALLBACK_MARKER,
+  SCREEN_FRAME_MARKER,
+  SCREEN_SHEET_MARKER,
+} from '@shared/presence/screen'
 import { actTool } from './act'
 import { changeOutfitTool } from './outfit'
 
@@ -366,6 +375,90 @@ async function handleRecallMemory(
   return parts.length ? parts.join('\n\n') : '没有找到相关的长期记忆'
 }
 
+const SCENE_ATTACHMENT_RE = /opengal:\/\/self-attachments\/([^"'\s\\\]]+)/g
+const SCENE_MIME_BY_EXT: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+}
+
+function extractAttachmentUrlsFromRow(row: {
+  content: string
+  attachments_json?: string | null
+}): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  const scan = (raw?: string | null): void => {
+    if (!raw || !raw.includes(SELF_ATTACHMENT_PREFIX)) return
+    for (const match of raw.matchAll(SCENE_ATTACHMENT_RE)) {
+      const url = match[1] ? `${SELF_ATTACHMENT_PREFIX}${match[1]}` : ''
+      if (url && !seen.has(url)) {
+        seen.add(url)
+        out.push(url)
+      }
+    }
+  }
+  scan(row.attachments_json)
+  scan(row.content)
+  return out
+}
+
+async function handleRecallScene(
+  query: string,
+  from?: string,
+  to?: string,
+  sessionRoleId?: string,
+): Promise<string> {
+  const cfg = readConfig()
+  const roleId = sessionRoleId || cfg.activeRoleId
+  if (!roleId) throw new Error('当前没有激活角色')
+
+  await memoryDbReady()
+  const fromTs = from ? Date.parse(from) : NaN
+  const rawToTs = to ? Date.parse(to) : NaN
+  const toTs =
+    Number.isFinite(rawToTs) && to && to.trim().length === 10
+      ? rawToTs + 86_399_999
+      : rawToTs
+  const range = Number.isFinite(fromTs) && Number.isFinite(toTs) ? { fromTs, toTs } : undefined
+
+  const rows = searchMessages(roleId, query, {
+    roomId: 'witness',
+    limit: 10,
+    radius: 0,
+    ...(range ?? {}),
+  })
+  if (rows.length === 0) return '没有找到当时的画面'
+
+  const canSendImage = cfg.llm.multimodal === true
+  if (canSendImage) {
+    for (const row of rows) {
+      const urls = extractAttachmentUrlsFromRow(row)
+      for (const url of urls) {
+        const abs = resolveRoleAttachmentPath(roleId, url)
+        if (!abs || !fs.existsSync(abs)) continue
+        try {
+          const bytes = await fs.promises.readFile(abs)
+          const ext = path.extname(abs).slice(1).toLowerCase()
+          const mime = SCENE_MIME_BY_EXT[ext] ?? 'image/jpeg'
+          const dataUrl = `data:${mime};base64,${bytes.toString('base64')}`
+          const text = visibleMessageText(row.content).replace(/\s*\[图片\]/g, '').trim()
+          return text ? `${text}\n${SCENE_RECALL_MARKER}${dataUrl}` : `${SCENE_RECALL_MARKER}${dataUrl}`
+        } catch {
+          // 读取失败继续尝试下一张
+        }
+      }
+    }
+  }
+
+  const textLines = rows
+    .slice(0, 4)
+    .map((r) => visibleMessageText(r.content).replace(/\s*\[图片\]/g, '').trim())
+    .filter(Boolean)
+  return textLines.length > 0 ? textLines.join('\n') : '没有找到当时的画面'
+}
+
 export function registerBuiltinTools(): void {
   const tools: DefinedTool[] = [
     defineTool(
@@ -420,6 +513,15 @@ export function registerBuiltinTools(): void {
         schema: recallMemorySchema,
       },
       async (args, ctx) => handleRecallMemory(args.query, args.from, args.to, ctx?.roleId),
+    ),
+    defineTool(
+      {
+        name: 'recall_scene',
+        description:
+          '回看之前陪伴见证时保存下来的历史屏幕画面与记录。当用户问起之前玩游戏、看视频或做事时屏幕上的具体画面、选项或细节，需要重新看当时的截图时使用。',
+        schema: recallSceneSchema,
+      },
+      async (args, ctx) => handleRecallScene(args.query, args.from, args.to, ctx?.roleId),
     ),
     actTool,
     changeOutfitTool,

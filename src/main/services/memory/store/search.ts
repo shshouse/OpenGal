@@ -132,10 +132,15 @@ function expandNeighbors(
   radius: number,
   fromTs?: number,
   toTs?: number,
+  roomId?: string,
 ): MessageRow[] {
   const range = fromTs !== undefined && toTs !== undefined
+  const roomSql = roomId ? ' AND room_id = ?' : ''
   const rangeSql = range ? ' AND ts >= ? AND ts <= ?' : ''
-  const rangeParams = range ? [fromTs as number, toTs as number] : []
+  const extraParams: Array<string | number> = [
+    ...(roomId ? [roomId] : []),
+    ...(range ? [fromTs as number, toTs as number] : []),
+  ]
   const found = new Map<number, MessageRow>()
   for (const hit of hits) {
     const id = hit.id as number
@@ -143,14 +148,14 @@ function expandNeighbors(
     if (radius <= 0) continue
     const before = handle.port
       .query<RawMessageRow>(
-        `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE archived < 2 AND id < ?${rangeSql} ORDER BY id DESC LIMIT ?`,
-        [id, ...rangeParams, radius],
+        `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE archived < 2 AND id < ?${roomSql}${rangeSql} ORDER BY id DESC LIMIT ?`,
+        [id, ...extraParams, radius],
       )
       .map((r) => toMessageRow(roleId, r))
     const after = handle.port
       .query<RawMessageRow>(
-        `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE archived < 2 AND id > ?${rangeSql} ORDER BY id ASC LIMIT ?`,
-        [id, ...rangeParams, radius],
+        `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE archived < 2 AND id > ?${roomSql}${rangeSql} ORDER BY id ASC LIMIT ?`,
+        [id, ...extraParams, radius],
       )
       .map((r) => toMessageRow(roleId, r))
     for (const row of [...before, ...after]) found.set(row.id as number, row)
@@ -168,8 +173,12 @@ export function searchMessages(
   const handle = openRoleDb(roleId)
   const limit = opts.limit ?? 3
   const radius = opts.radius ?? 1
+  const roomId = opts.roomId
   const range = opts.fromTs !== undefined && opts.toTs !== undefined
-  const rangeParams = range ? [opts.fromTs as number, opts.toTs as number] : []
+  const filterParams: Array<string | number> = [
+    ...(roomId ? [roomId] : []),
+    ...(range ? [opts.fromTs as number, opts.toTs as number] : []),
+  ]
   const hits: MessageRow[] = []
 
   const tokens = searchTokens(query)
@@ -178,9 +187,9 @@ export function searchMessages(
     const found = handle.port.query<RawMessageRow>(
       `SELECT m.id, m.room_id, m.role, m.speaker_id, m.speaker_name, m.content, m.attachments_json, m.raw_performance, m.emotion, m.voice_rel_path, m.voice_duration_ms, m.ts, m.archived, m.kind, m.client_id, m.translation, m.translation_lang
        FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid
-       WHERE m.archived < 2 AND messages_fts MATCH ?${range ? ' AND m.ts >= ? AND m.ts <= ?' : ''}
+       WHERE m.archived < 2 AND messages_fts MATCH ?${roomId ? ' AND m.room_id = ?' : ''}${range ? ' AND m.ts >= ? AND m.ts <= ?' : ''}
        ORDER BY bm25(messages_fts) LIMIT ?`,
-      [match, ...rangeParams, limit],
+      [match, ...filterParams, limit],
     )
     for (const row of found) {
       if (terms.every((term) => visibleMessageText(String(row.content)).includes(term))) {
@@ -194,13 +203,13 @@ export function searchMessages(
     const fallback = handle.port
       .query<RawMessageRow>(
         `SELECT ${MESSAGE_COLUMNS} FROM messages
-         WHERE archived < 2 AND ${whereTerms}${range ? ' AND ts >= ? AND ts <= ?' : ''}
+         WHERE archived < 2 AND ${whereTerms}${roomId ? ' AND room_id = ?' : ''}${range ? ' AND ts >= ? AND ts <= ?' : ''}
          ORDER BY ts DESC LIMIT ?`,
-        [...terms.map(escapeLike), ...rangeParams, limit],
+        [...terms.map(escapeLike), ...filterParams, limit],
       )
       .map((r) => toMessageRow(roleId, r))
     hits.push(...fallback)
   }
 
-  return expandNeighbors(handle, roleId, hits, radius, opts.fromTs, opts.toTs)
+  return expandNeighbors(handle, roleId, hits, radius, opts.fromTs, opts.toTs, roomId)
 }

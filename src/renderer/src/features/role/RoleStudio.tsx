@@ -80,8 +80,10 @@ export function RoleStudio({
             title={stageOpen ? '收起角色立绘' : '展开角色立绘'}
             aria-label={stageOpen ? '收起角色立绘' : '展开角色立绘'}
             className={cn(
-              'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
-              stageOpen && 'text-foreground',
+              'flex size-8 items-center justify-center rounded-md border transition-colors',
+              stageOpen
+                ? 'border-border bg-accent text-foreground'
+                : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground',
             )}
           >
             {stageOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
@@ -92,9 +94,9 @@ export function RoleStudio({
           src={headerAvatar}
           region={role.performance.avatar}
           label={label}
-          className="size-7 bg-secondary text-xs font-medium text-foreground"
+          className="size-6 text-xs font-medium text-foreground"
         />
-        <h1 className="truncate text-[15px] font-semibold">
+        <h1 className="truncate text-sm font-semibold tracking-tight">
           {label} <span className="font-normal text-muted-foreground">/ {sectionLabel}</span>
         </h1>
       </MainHeader>

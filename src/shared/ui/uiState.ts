@@ -9,6 +9,7 @@ export interface SavedRect {
 
 export interface WindowState extends SavedRect {
   maximized?: boolean
+  open?: boolean
 }
 
 export interface MateState extends SavedRect {
@@ -52,6 +53,16 @@ export interface UIState {
 export function normalizeSettingsTab(tab?: string): string {
   if (!tab || tab === 'character') return 'role'
   return tab
+}
+
+export function resolveStartupWindows(
+  hasRoles: boolean,
+  state: UIState,
+): { main: boolean; mate: boolean } {
+  if (!hasRoles) return { main: true, mate: false }
+  const mate = state.mate?.open === true
+  const main = state.window?.open !== false || !mate
+  return { main, mate }
 }
 
 type SectionKey = 'window' | 'mate' | 'chat' | 'market' | 'logs'

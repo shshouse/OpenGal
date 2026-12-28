@@ -29,6 +29,11 @@ import type { RoleOutfitChange, RoleOwnedAssetEntry } from '@shared/role'
 import type { MateControl, MateStatePayload } from '@shared/ui/mate'
 import type { UIState, UIStatePatch } from '@shared/ui/uiState'
 import type { StorageUsage } from '@shared/app/storage'
+import type {
+  WitnessDisplayInfo,
+  WitnessRoleFramesUsage,
+  WitnessStatus,
+} from '@shared/witness/types'
 
 export type RuntimeRoleItemView = RuntimePoolSnapshot['roles'][string]
 export type RuntimePoolSnapshotView = RuntimePoolSnapshot
@@ -49,7 +54,14 @@ function mateSync(payload: MateStatePayload): void {
 const api = {
   config: {
     get: () => invoke<AppConfig>(IpcChannels.config.get),
-    set: (patch: Partial<AppConfig>) => invoke<AppConfig>(IpcChannels.config.set, patch)
+    set: (patch: Partial<AppConfig>) => invoke<AppConfig>(IpcChannels.config.set, patch),
+    onChanged: (listener: (config: AppConfig) => void) => {
+      const handler = (_: unknown, next: AppConfig) => listener(next)
+      ipcRenderer.on(IpcChannels.config.changed, handler)
+      return () => {
+        ipcRenderer.off(IpcChannels.config.changed, handler)
+      }
+    }
   },
   uiState: {
     get: () => invoke<UIState>(IpcChannels.uiState.get),
@@ -70,7 +82,8 @@ const api = {
     },
     abortStream: (streamId: string) => invoke(IpcChannels.llm.streamAbort, streamId),
     listModels: (baseURL: string, apiKey: string) =>
-      invoke<string[]>(IpcChannels.llm.listModels, baseURL, apiKey)
+      invoke<string[]>(IpcChannels.llm.listModels, baseURL, apiKey),
+    probeVision: () => invoke<'yes' | 'no' | 'unknown'>(IpcChannels.llm.probeVision)
   },
   tools: {
     list: () => invoke<ToolDefinition[]>(IpcChannels.tools.list),
@@ -471,6 +484,23 @@ const api = {
   },
   screen: {
     capture: () => invoke<string>(IpcChannels.screen.capture)
+  },
+  witness: {
+    listDisplays: () => invoke<WitnessDisplayInfo[]>(IpcChannels.witness.listDisplays),
+    status: () => invoke<WitnessStatus>(IpcChannels.witness.status),
+    onChanged: (listener: (status: WitnessStatus) => void) => {
+      const handler = (_: unknown, status: WitnessStatus) => listener(status)
+      ipcRenderer.on(IpcChannels.witness.changed, handler)
+      return () => {
+        ipcRenderer.off(IpcChannels.witness.changed, handler)
+      }
+    },
+    framesUsage: () => invoke<WitnessRoleFramesUsage[]>(IpcChannels.witness.framesUsage),
+    clearFrames: (roleId: string) =>
+      invoke<{ deletedFiles: number; freedBytes: number }>(
+        IpcChannels.witness.clearFrames,
+        roleId,
+      )
   },
   env: {
     get: () => invoke<import('@shared/types').EnvSnapshot>(IpcChannels.env.get)

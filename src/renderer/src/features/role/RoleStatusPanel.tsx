@@ -132,12 +132,12 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
       {error ? (
-        <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+        <div role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       ) : null}
       {notice ? (
-        <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
+        <div className="geist-surface px-3.5 py-2.5 text-xs text-muted-foreground">
           {notice}
         </div>
       ) : null}
@@ -149,13 +149,13 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
             type="button"
             onClick={() => void switchMode('agent')}
             className={cn(
-              'flex flex-col items-start gap-1.5 rounded-xl p-4 text-left transition-colors',
+              'flex flex-col items-start gap-1.5 rounded-lg border p-4 text-left transition-colors',
               currentMode === 'agent'
-                ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
-                : 'bg-card hover:bg-secondary',
+                ? 'border-foreground/55 bg-secondary shadow-surface'
+                : 'border-border bg-card hover:border-foreground/25 hover:bg-secondary/60',
             )}
           >
-            <span className="text-sm font-medium">Agent</span>
+            <span className="font-mono text-sm font-semibold">Agent</span>
             <span className="text-xs leading-relaxed text-muted-foreground">
               普通桌宠模式：平时安静陪在桌面且零后台消耗，打字或喊她名字开启连续对话时才回应。
             </span>
@@ -165,13 +165,13 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
             type="button"
             onClick={() => void switchMode('life')}
             className={cn(
-              'flex flex-col items-start gap-1.5 rounded-xl p-4 text-left transition-colors',
+              'flex flex-col items-start gap-1.5 rounded-lg border p-4 text-left transition-colors',
               currentMode === 'life'
-                ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
-                : 'bg-card hover:bg-secondary',
+                ? 'border-foreground/55 bg-secondary shadow-surface'
+                : 'border-border bg-card hover:border-foreground/25 hover:bg-secondary/60',
             )}
           >
-            <span className="text-sm font-medium">Life</span>
+            <span className="font-mono text-sm font-semibold">Life</span>
             <span className="text-xs leading-relaxed text-muted-foreground">
               数字生命模式：像住在电脑里一样持续运行，自己冲浪、观察屏幕、写日记、换装，听见周围动静时自主决定是否接话。
             </span>
@@ -180,7 +180,7 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
       </section>
 
       {currentMode === 'life' ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card p-4">
+        <section className="geist-surface flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-[200px] flex-1">
             <div className="flex items-center gap-2">
               <span
@@ -243,17 +243,17 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
           </Button>
         </div>
 
-        <div className="grid grid-cols-3 gap-4 rounded-xl bg-card p-4">
-          <div>
-            <span className="text-xs text-muted-foreground">当前心情</span>
+        <div className="geist-surface grid grid-cols-3 divide-x divide-border">
+          <div className="p-4">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">当前心情</span>
             <p className="mt-1 text-sm font-medium">{moodText}</p>
           </div>
-          <div>
-            <span className="text-xs text-muted-foreground">当前精力</span>
-            <p className="mt-1 text-sm font-medium tabular-nums">{state?.energy ?? 85} / 100</p>
+          <div className="p-4">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">当前精力</span>
+            <p className="mt-1 font-mono text-sm font-medium tabular-nums">{state?.energy ?? 85} / 100</p>
           </div>
-          <div>
-            <span className="text-xs text-muted-foreground">当下动态</span>
+          <div className="p-4">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">当下动态</span>
             <p className="mt-1 truncate text-sm font-medium">{state?.currentActivity ?? '待命'}</p>
           </div>
         </div>

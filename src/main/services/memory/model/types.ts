@@ -101,6 +101,7 @@ export interface MessageSearchOptions {
   toTs?: number
   limit?: number
   radius?: number
+  roomId?: string
 }
 
 

@@ -72,7 +72,7 @@ export function MarketPage({ reserveWindowControls = true }: MarketPageProps): R
             <ChevronLeft className="size-4" />
             返回
           </Button>
-          <h1 className="truncate text-[15px] font-semibold">{selected.title}</h1>
+          <h1 className="truncate text-sm font-semibold tracking-tight">{selected.title}</h1>
         </MainHeader>
         <div className="min-h-0 flex-1 overflow-hidden">
           <ModDetail
@@ -90,8 +90,8 @@ export function MarketPage({ reserveWindowControls = true }: MarketPageProps): R
   return (
     <div className="flex h-full w-full flex-col bg-background">
       <MainHeader reserveWindowControls={reserveWindowControls}>
-        <h1 className="truncate text-[15px] font-semibold">{activeCategoryName}</h1>
-        <span className="truncate text-xs text-muted-foreground">
+        <h1 className="truncate text-sm font-semibold tracking-tight">{activeCategoryName}</h1>
+        <span className="truncate font-mono text-xs text-muted-foreground">
           {data ? `${data.game.name} · ${formatCount(data.totalMods)} 个模组` : ''}
         </span>
       </MainHeader>

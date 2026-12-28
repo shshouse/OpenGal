@@ -20,6 +20,8 @@ import { registerLogsIpc } from './logsIpc'
 import { registerUIStateIpc } from './uiStateIpc'
 import { registerStorageIpc } from './storageIpc'
 import { registerRuntimeAndWorkshopIpc } from './runtimeIpc'
+import { registerWitnessIpc } from './witnessIpc'
+import { initWitnessService } from '../services/witness'
 
 export function registerIpc(windows: WindowManager): void {
   setMemoryDbLogger(logBus)
@@ -39,7 +41,9 @@ export function registerIpc(windows: WindowManager): void {
   registerTtsIpc()
   registerAsrIpc()
   registerSystemIpc(windows)
+  registerWitnessIpc()
   registerRoleActBridge()
   startAutomationServer(windows)
   registerLogsIpc()
+  initWitnessService()
 }

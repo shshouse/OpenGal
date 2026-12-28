@@ -65,6 +65,14 @@ const config: Config = {
         sidebar: 'hsl(var(--sidebar))',
         online: 'hsl(var(--online))'
       },
+      fontFamily: {
+        sans: ['var(--font-sans)'],
+        mono: ['var(--font-mono)'],
+      },
+      boxShadow: {
+        surface: 'var(--shadow-surface)',
+        elevated: 'var(--shadow-elevated)',
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',

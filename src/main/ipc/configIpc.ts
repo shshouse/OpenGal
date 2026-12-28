@@ -1,7 +1,8 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import type { AppConfig } from '@shared/types'
-import { readConfig, writeConfig } from '../services/config/store'
+import { onConfigWritten, readConfig, writeConfig } from '../services/config/store'
+import { runAndApplyVisionProbe } from '../services/llm/visionProbe'
 import { resolveDefaultModel, scanModel, resolveModelFromCard } from '../services/role/modelScanner'
 import { getRoleCard, listOwnedRoleCards, readRoleVoiceConfig } from '../services/role/cardLoader'
 import { saveRoleCard } from '../services/role/cardWriter'
@@ -15,20 +16,46 @@ import { handleValidated } from './validated'
 import { configPatchSchema, roleCardEditableSchema, roleIdSchema, roleModeSchema } from '@shared/app/schemas'
 import { z } from 'zod'
 
+let configBroadcastBound = false
+
+function broadcastConfigChanged(next: AppConfig): void {
+  try {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IpcChannels.config.changed, next)
+      }
+    }
+  } catch {
+    // 非 Electron 测试环境跳过窗口广播
+  }
+}
+
 export function registerConfigIpc(windows: WindowManager): void {
+  if (!configBroadcastBound) {
+    configBroadcastBound = true
+    onConfigWritten(broadcastConfigChanged)
+  }
 
   ipcMain.handle(IpcChannels.config.get, () => wrap<AppConfig>(() => readConfig()))
 
   handleValidated(IpcChannels.config.set, [configPatchSchema], (patch) => {
-    const prevActiveRoleId = readConfig().activeRoleId
+    const prev = readConfig()
     const next = writeConfig(patch as Partial<AppConfig>)
-    if (patch.activeRoleId !== undefined && patch.activeRoleId !== prevActiveRoleId) {
+    if (patch.activeRoleId !== undefined && patch.activeRoleId !== prev.activeRoleId) {
       void warmupTTS()
     }
     const excludeSelf = patch.screen?.excludeSelf
     if (typeof excludeSelf === 'boolean') windows.setSelfExclusion(excludeSelf)
     const watch = patch.screen?.watch
     if (typeof watch === 'boolean') setScreenWatchEnabled(watch)
+
+    const llmTargetChanged =
+      next.llm.baseURL !== prev.llm.baseURL ||
+      next.llm.modelName !== prev.llm.modelName ||
+      next.llm.apiKey !== prev.llm.apiKey
+    if (llmTargetChanged && next.llm.apiKey.trim() && next.llm.baseURL.trim() && next.llm.modelName.trim()) {
+      void runAndApplyVisionProbe(next.llm)
+    }
     return next
   })
 

@@ -292,8 +292,10 @@ export function RoleWorkshopPanel({
               title={stageOpen ? '收起立绘预览' : '展开立绘预览'}
               aria-label={stageOpen ? '收起立绘预览' : '展开立绘预览'}
               className={cn(
-                'flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
-                stageOpen && 'text-foreground',
+                'flex size-8 items-center justify-center rounded-md border transition-colors',
+                stageOpen
+                  ? 'border-border bg-accent text-foreground'
+                  : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary hover:text-foreground',
               )}
             >
               {stageOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
@@ -301,7 +303,7 @@ export function RoleWorkshopPanel({
           </>
         }
       >
-        <h1 className="truncate text-[15px] font-semibold">
+        <h1 className="truncate text-sm font-semibold tracking-tight">
           模组工坊{displayName || name ? <span className="font-normal text-muted-foreground"> / {displayName || name}</span> : null}
         </h1>
       </MainHeader>
@@ -313,12 +315,12 @@ export function RoleWorkshopPanel({
           </p>
 
         {error ? (
-          <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+          <div role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         ) : null}
         {notice ? (
-          <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
+          <div className="geist-surface px-3.5 py-2.5 text-xs text-muted-foreground">
             {notice}
           </div>
         ) : null}
@@ -346,7 +348,7 @@ export function RoleWorkshopPanel({
           </div>
         </section>
 
-        <section className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-4">
+        <section className="geist-surface flex flex-wrap items-center gap-3 p-4">
           <div className="min-w-[200px] flex-1">
             <h2 className="text-sm font-medium">立绘与零样本音色素材</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">

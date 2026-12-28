@@ -3,6 +3,7 @@ import type { ChatMessage, MessageContent } from '@shared/llm'
 export const BLOCK_COMPACTION_HIGH_WATER = 0.8
 export const BLOCK_COMPACTION_TARGET_RATIO = 0.45
 export const BLOCK_PROTECT_HEAD_MESSAGES = 4
+export const MAX_SUMMARY_CHUNK_TOKENS = 24_000
 
 export function extractPlainMessageText(content: MessageContent): string {
   return typeof content === 'string'
@@ -129,6 +130,53 @@ export function assembleLifeTickFromPrefix(input: {
   ]
 }
 
+export function buildChunkSummaryPrompt(messages: readonly ChatMessage[]): ChatMessage[] {
+  const transcriptLines = messages.map((m) => {
+    const who = m.role === 'user' ? '对方' : '角色'
+    const text = extractPlainMessageText(m.content).replace(/\s+/g, ' ').trim().slice(0, 600)
+    return `${who}: ${text}`
+  })
+
+  return [
+    {
+      role: 'system',
+      content:
+        '请将以下这一段新增对话历史浓缩为一段连贯、具体的阶段摘要（200-400字），完整保留关键事实、重要约定、话题结论与双方情感变化。只针对本段新增对话归纳，输出纯文本，不要 JSON 或列表标题。',
+    },
+    {
+      role: 'user',
+      content: transcriptLines.join('\n'),
+    },
+  ]
+}
+
+export function splitCompactionChunk(
+  chunk: readonly ChatMessage[],
+  capTokens = MAX_SUMMARY_CHUNK_TOKENS,
+  calibration = 1,
+): ChatMessage[][] {
+  if (chunk.length === 0) return []
+  const cap = Math.max(1, capTokens)
+  const pieces: ChatMessage[][] = []
+  let current: ChatMessage[] = []
+  let currentTokens = 0
+
+  for (const msg of chunk) {
+    const tokens = estimateChatMessageTokens(msg, calibration)
+    // tool 消息不能作为分段首条，否则脱离前置 tool_calls 上下文
+    if (current.length > 0 && msg.role !== 'tool' && currentTokens + tokens > cap) {
+      pieces.push(current)
+      current = [msg]
+      currentTokens = tokens
+    } else {
+      current.push(msg)
+      currentTokens += tokens
+    }
+  }
+  if (current.length > 0) pieces.push(current)
+  return pieces
+}
+
 export interface BlockCompactionPlan {
   fromIndex: number
   toIndex: number
@@ -184,23 +232,7 @@ export function planBlockCompaction(input: {
   if (chunkToSummarize.length < 2) return null
 
   const remainingHistory = [...input.history.slice(0, protectHead), ...input.history.slice(cutIndex)]
-  const transcriptLines = chunkToSummarize.map((m) => {
-    const who = m.role === 'user' ? '对方' : '角色'
-    const text = extractPlainMessageText(m.content).replace(/\s+/g, ' ').trim().slice(0, 600)
-    return `${who}: ${text}`
-  })
-
-  const chunkSummaryPrompt: ChatMessage[] = [
-    {
-      role: 'system',
-      content:
-        '请将以下这一段新增对话历史浓缩为一段连贯、具体的阶段摘要（200-400字），完整保留关键事实、重要约定、话题结论与双方情感变化。只针对本段新增对话归纳，输出纯文本，不要 JSON 或列表标题。',
-    },
-    {
-      role: 'user',
-      content: transcriptLines.join('\n'),
-    },
-  ]
+  const chunkSummaryPrompt = buildChunkSummaryPrompt(chunkToSummarize)
 
   return {
     fromIndex: protectHead,

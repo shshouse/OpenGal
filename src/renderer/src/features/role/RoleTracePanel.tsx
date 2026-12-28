@@ -81,7 +81,7 @@ export function RoleTracePanel({ role }: Props): React.JSX.Element {
         </div>
       </div>
 
-      <div className="inline-flex self-start flex-wrap items-center gap-0.5 rounded-lg bg-secondary p-0.5">
+      <div className="inline-flex flex-wrap items-center gap-0.5 self-start rounded-md border border-border bg-secondary p-0.5">
         {(
           [
             ['all', '全部'],
@@ -95,9 +95,9 @@ export function RoleTracePanel({ role }: Props): React.JSX.Element {
             type="button"
             onClick={() => setFilter(key)}
             className={cn(
-              'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+              'rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors',
               filter === key
-                ? 'bg-accent text-foreground shadow-sm shadow-black/40'
+                ? 'bg-background text-foreground ring-1 ring-border'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -107,16 +107,16 @@ export function RoleTracePanel({ role }: Props): React.JSX.Element {
       </div>
 
       {visible.length === 0 ? (
-        <div className="rounded-xl bg-card px-4 py-10 text-center text-xs text-muted-foreground">
+        <div className="geist-surface px-4 py-10 text-center text-xs text-muted-foreground">
           当前筛选下暂无行为轨迹记录。
         </div>
       ) : (
-        <div className="divide-y divide-border/50 rounded-xl bg-card">
+        <div className="geist-surface divide-y divide-border">
           {visible.map((entry) => (
             <div key={entry.id} className="flex flex-col gap-1.5 px-4 py-3.5">
               <div className="flex items-center justify-between gap-2 text-xs text-faint">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-secondary px-2 py-0.5 font-medium text-muted-foreground">
+                  <span className="rounded border border-border bg-secondary px-2 py-0.5 font-medium text-muted-foreground">
                     {KIND_LABELS[entry.kind] ?? entry.kind}
                   </span>
                   {entry.title ? <span className="font-medium text-foreground">{entry.title}</span> : null}

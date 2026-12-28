@@ -21,10 +21,10 @@ export function ModCard({ mod, onGet, onOpen }: ModCardProps) {
 
   return (
     <article
-      className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl bg-card transition-colors hover:bg-secondary/90"
+      className="geist-surface group flex h-full cursor-pointer flex-col overflow-hidden transition-colors hover:border-foreground/30"
       onClick={() => onOpen(mod)}
     >
-      <div className="relative h-44 overflow-hidden bg-sidebar">
+      <div className="geist-grid-bg relative h-44 overflow-hidden border-b border-border bg-sidebar">
         {mod.media?.thumbnail_url && !imageError ? (
           <img
             src={mod.media.thumbnail_url}
@@ -80,20 +80,20 @@ export function ModCard({ mod, onGet, onOpen }: ModCardProps) {
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <span className="max-w-[7rem] truncate rounded-md bg-background/60 px-2 py-0.5 text-xs text-muted-foreground">
+          <span className="max-w-[7rem] truncate rounded border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
             {mod.category?.name || '未分类'}
           </span>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             size="sm"
-            className="h-7 gap-1 px-2.5 text-xs group-hover:bg-accent"
+            className="h-7 gap-1 px-2.5 text-xs"
             onClick={(e) => {
               e.stopPropagation()
               onGet(mod)
             }}
           >
-            <Download className="size-3.5" /> 获取
+            <Download className="size-3" /> 获取
           </Button>
         </div>
       </div>

@@ -1,7 +1,8 @@
 export const IpcChannels = {
   config: {
     get: 'config:get',
-    set: 'config:set'
+    set: 'config:set',
+    changed: 'config:changed'
   },
   uiState: {
     get: 'uiState:get',
@@ -16,7 +17,8 @@ export const IpcChannels = {
     chatStream: 'llm:chatStream',
     stream: 'llm:stream',
     streamAbort: 'llm:stream:abort',
-    listModels: 'llm:listModels'
+    listModels: 'llm:listModels',
+    probeVision: 'llm:probeVision'
   },
   tools: {
     list: 'tools:list',
@@ -163,6 +165,13 @@ export const IpcChannels = {
   },
   screen: {
     capture: 'screen:capture'
+  },
+  witness: {
+    listDisplays: 'witness:listDisplays',
+    status: 'witness:status',
+    changed: 'witness:changed',
+    framesUsage: 'witness:framesUsage',
+    clearFrames: 'witness:clearFrames'
   },
   env: {
     get: 'env:get'

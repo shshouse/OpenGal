@@ -77,13 +77,13 @@ function Toggle({ on, onClick, title }: { on: boolean; onClick: () => void; titl
       type="button"
       title={title}
       onClick={onClick}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-        on ? 'bg-online' : 'bg-secondary hover:bg-accent'
+      className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${
+        on ? 'border-primary bg-primary' : 'border-input bg-secondary hover:bg-accent'
       }`}
     >
       <span
-        className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${
-          on ? 'left-[18px]' : 'left-0.5'
+        className={`absolute top-[1px] size-4 rounded-full shadow transition-all ${
+          on ? 'left-[17px] bg-primary-foreground' : 'left-[1px] bg-foreground'
         }`}
       />
     </button>
@@ -131,6 +131,8 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
   const [modelFetchError, setModelFetchError] = React.useState<string | null>(null)
   const [saving, setSaving] = React.useState(false)
   const [status, setStatus] = React.useState<string | null>(null)
+  const [probingVision, setProbingVision] = React.useState(false)
+  const [visionHint, setVisionHint] = React.useState<string | null>(null)
   const [builtinExpanded, setBuiltinExpanded] = React.useState(false)
   const [customExpanded, setCustomExpanded] = React.useState(true)
 
@@ -304,6 +306,39 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
       (t) => form.baseURL && form.baseURL.startsWith(t.defaultBaseURL),
     ) ?? pickedTemplate
 
+  const currentLlmKey = config?.llm
+    ? `${config.llm.baseURL.trim()}|${config.llm.modelName.trim()}`
+    : ''
+  const visionChecked = Boolean(
+    config?.llm.visionCheckedFor && config.llm.visionCheckedFor === currentLlmKey,
+  )
+  const visionStatusLabel = visionChecked
+    ? config?.llm.multimodal
+      ? '识图：支持'
+      : '识图：不支持'
+    : '识图：未检测'
+  const canProbeVision = Boolean(
+    config?.llm.apiKey?.trim() && config?.llm.baseURL?.trim() && config?.llm.modelName?.trim(),
+  )
+
+  async function handleProbeVision(): Promise<void> {
+    if (!canProbeVision || probingVision) return
+    setProbingVision(true)
+    setVisionHint(null)
+    try {
+      const res = await window.opengal.llm.probeVision()
+      if (!res.success) {
+        setVisionHint(res.error || '检测失败')
+      } else if (res.data === 'unknown') {
+        setVisionHint('暂时无法判断，请稍后重试')
+      }
+    } catch (e) {
+      setVisionHint(getErrorMessage(e))
+    } finally {
+      setProbingVision(false)
+    }
+  }
+
   const editorOpen = editingId !== null
 
   return (
@@ -316,14 +351,31 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
       </div>
 
       {!editorOpen && (
-        <Button type="button" size="sm" className="gap-1" onClick={startNew}>
-          <Plus className="size-3.5" /> 添加模型
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" size="sm" className="gap-1" onClick={startNew}>
+            <Plus className="size-3.5" /> 添加模型
+          </Button>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{probingVision ? '识图：检测中...' : visionStatusLabel}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!canProbeVision || probingVision}
+              onClick={() => void handleProbeVision()}
+            >
+              重新检测
+            </Button>
+          </div>
+        </div>
+      )}
+      {!editorOpen && visionHint && (
+        <div className="text-xs text-muted-foreground">{visionHint}</div>
       )}
 
       {editorOpen && (
-        <div className="rounded-xl bg-card">
-          <div className="flex items-center justify-between border-b border-border/50 px-5 py-3.5">
+        <div className="geist-surface">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <h4 className="text-sm font-semibold">
               {editingId === 'new' ? '添加自定义模型' : editingId === 'custom' ? '自定义模型' : '编辑模型'}
             </h4>
@@ -343,7 +395,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                   <button
                     key={t.key}
                     type="button"
-                    className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm transition-colors hover:bg-accent"
+                    className="flex items-center justify-between rounded-lg border border-border bg-secondary px-4 py-3 text-sm transition-colors hover:border-foreground/30 hover:bg-accent"
                     onClick={() => {
                       setPickedTemplate(t)
                       setForm((f) => ({
@@ -474,14 +526,14 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                 </button>
 
                 {showAdvanced && (
-                  <div className="space-y-4 rounded-xl bg-background/60 p-4">
+                  <div className="space-y-4 rounded-lg border border-border bg-background p-4">
                     <div className="space-y-2">
                       <label className="text-xs text-muted-foreground">上下文窗口（Token）</label>
                       <div className="flex items-center gap-2">
-                        <div className="flex min-w-0 flex-1 items-center rounded-lg bg-secondary/85 ring-1 ring-inset ring-white/[0.06]">
-                          <span className="shrink-0 border-r border-border/50 px-2.5 py-2 text-xs text-muted-foreground">输入</span>
+                        <div className="flex min-w-0 flex-1 items-center rounded-md border border-input bg-background">
+                          <span className="shrink-0 border-r border-border px-2.5 py-1.5 text-xs text-muted-foreground">输入</span>
                           <input
-                            className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm tabular-nums outline-none"
+                            className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-mono text-xs tabular-nums outline-none"
                             value={form.contextWindow}
                             onChange={(e) => setForm((f) => ({ ...f, contextWindow: e.target.value.replace(/\D/g, '') }))}
                           />
@@ -500,10 +552,10 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <div className="flex min-w-0 flex-1 items-center rounded-lg bg-secondary/85 ring-1 ring-inset ring-white/[0.06]">
-                          <span className="shrink-0 border-r border-border/50 px-2.5 py-2 text-xs text-muted-foreground">输出</span>
+                        <div className="flex min-w-0 flex-1 items-center rounded-md border border-input bg-background">
+                          <span className="shrink-0 border-r border-border px-2.5 py-1.5 text-xs text-muted-foreground">输出</span>
                           <input
-                            className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm tabular-nums outline-none"
+                            className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-mono text-xs tabular-nums outline-none"
                             value={form.maxTokens}
                             onChange={(e) => setForm((f) => ({ ...f, maxTokens: e.target.value.replace(/\D/g, '') }))}
                           />
@@ -595,7 +647,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
 
       {!editorOpen && (
         <div className="space-y-3">
-          <div className="overflow-hidden rounded-xl bg-card">
+          <div className="geist-surface overflow-hidden">
             <button
               type="button"
               className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary/60"
@@ -605,7 +657,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
               内置
             </button>
             {builtinExpanded && (
-              <div className="divide-y divide-border/50 border-t border-border/50">
+              <div className="divide-y divide-border border-t border-border">
                 {presets
                   .filter((p) => p.id === BUILTIN_MODEL.id)
                   .map((p) => (
@@ -632,7 +684,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
             )}
           </div>
 
-          <div className="overflow-hidden rounded-xl bg-card">
+          <div className="geist-surface overflow-hidden">
             <button
               type="button"
               className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary/60"
@@ -642,7 +694,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
               自定义
             </button>
             {customExpanded && (
-              <div className="divide-y divide-border/50 border-t border-border/50">
+              <div className="divide-y divide-border border-t border-border">
                 {presets.filter((p) => p.id !== BUILTIN_MODEL.id).length === 0 ? (
                   <div className="px-4 py-6 text-center text-xs text-muted-foreground">
                     暂无自定义模型，点击「添加模型」
@@ -692,7 +744,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
       )}
 
       {!editorOpen && (
-        <div className="space-y-2 rounded-xl bg-card p-4">
+        <div className="geist-surface space-y-2 p-4">
           <label className="text-xs font-medium text-muted-foreground">副手模型</label>
           <Select
             value={config?.llmSubPresetId || 'main'}

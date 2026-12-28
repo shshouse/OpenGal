@@ -30,7 +30,7 @@ export function WindowControls(): React.JSX.Element {
         type="button"
         style={NO_DRAG}
         onClick={() => void window.opengal?.window?.minimize?.()}
-        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         aria-label="最小化"
         title="最小化"
       >
@@ -40,11 +40,11 @@ export function WindowControls(): React.JSX.Element {
         type="button"
         style={NO_DRAG}
         onClick={handleMaximize}
-        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        className="flex h-12 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         aria-label={maximized ? '还原' : '最大化'}
         title={maximized ? '还原' : '最大化'}
       >
-        {maximized ? <Copy className="size-3.5" /> : <Square className="size-3.5" />}
+        {maximized ? <Copy className="size-3" /> : <Square className="size-3" />}
       </button>
       <button
         type="button"

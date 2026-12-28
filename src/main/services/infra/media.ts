@@ -80,6 +80,37 @@ export function externalizeRoleMessage<T>(roleId: string, message: T): T {
   return next === json ? message : (JSON.parse(next) as T)
 }
 
+export function writeRoleAttachment(
+  roleId: string,
+  bytes: Buffer | Uint8Array,
+  ext = 'jpg',
+): string {
+  const { roleDir } = resolveRoleDbDir(roleId)
+  const attachDir = path.join(roleDir, 'attachments')
+  const fileName = writeAttachment(Buffer.from(bytes), ext, attachDir)
+  return `${SELF_ATTACHMENT_PREFIX}${encodeURIComponent(fileName)}`
+}
+
+export function resolveRoleAttachmentPath(roleId: string, selfUrl: string): string | null {
+  if (!selfUrl.startsWith(SELF_ATTACHMENT_PREFIX)) return null
+  const encoded = selfUrl.slice(SELF_ATTACHMENT_PREFIX.length)
+  if (!encoded) return null
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(encoded)
+  } catch {
+    return null
+  }
+  if (!decoded || decoded.includes('/') || decoded.includes('\\') || decoded.includes('..')) {
+    return null
+  }
+  const { roleDir } = resolveRoleDbDir(roleId)
+  const attachDir = path.resolve(roleDir, 'attachments')
+  const absFile = path.resolve(attachDir, decoded)
+  if (!absFile.startsWith(attachDir + path.sep)) return null
+  return absFile
+}
+
 export function hydrateRoleMessageUrls<T>(roleId: string, message: T): T {
   const json = JSON.stringify(message)
   if (!json.includes(SELF_ATTACHMENT_PREFIX) && !json.includes(SELF_VOICE_PREFIX)) return message

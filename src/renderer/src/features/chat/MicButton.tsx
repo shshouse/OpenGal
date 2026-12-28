@@ -24,20 +24,20 @@ export function MicButton() {
       {running && <Waveform />}
       <div className="relative">
         <Button
-          variant={running ? 'default' : 'ghost'}
+          variant={running ? 'default' : 'outline'}
           size="icon"
           onClick={toggle}
           title={error || (applying ? '正在应用语音设置，点击可停止' : running ? '停止语音输入' : '语音输入')}
           className={cn(
-            'size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground',
-            running && 'bg-foreground text-background hover:bg-foreground/90 hover:text-background',
-            error && 'text-destructive',
+            'size-7 shrink-0 rounded-md',
+            !running && 'text-muted-foreground hover:text-foreground',
+            error && 'border-destructive/50 text-destructive',
           )}
         >
-          {running ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+          {running ? <Mic className="size-3.5" /> : <MicOff className="size-3.5" />}
         </Button>
         {error && (
-          <div className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-destructive px-2 py-1 text-xs text-destructive-foreground shadow">
+          <div className="absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-destructive/40 bg-destructive px-2 py-1 text-xs text-destructive-foreground shadow-elevated">
             {error}
           </div>
         )}

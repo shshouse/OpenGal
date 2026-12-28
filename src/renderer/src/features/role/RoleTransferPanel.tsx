@@ -100,18 +100,18 @@ export function RoleTransferPanel({
         </div>
 
         {error ? (
-          <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+          <div role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
             {error}
           </div>
         ) : null}
         {notice ? (
-          <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
+          <div className="geist-surface px-3.5 py-2.5 text-xs text-muted-foreground">
             {notice}
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-3 rounded-xl bg-card p-4">
-          <div className="text-xs text-muted-foreground">
+        <div className="geist-surface flex flex-col gap-3 p-4">
+          <div className="font-mono text-xs text-muted-foreground">
             角色目录：data/roles/{role.folderName}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -47,3 +47,13 @@ export const recallMemorySchema = z.object({
     .describe('可选，起始日期（YYYY-MM-DD），用于只回溯某段时间'),
   to: z.string().trim().optional().describe('可选，结束日期（YYYY-MM-DD）'),
 })
+
+export const recallSceneSchema = z.object({
+  query: z.string().trim().min(1, '画面关键词不能为空').describe('要回看的游戏、事件或画面关键词'),
+  from: z
+    .string()
+    .trim()
+    .optional()
+    .describe('可选，起始日期（YYYY-MM-DD）'),
+  to: z.string().trim().optional().describe('可选，结束日期（YYYY-MM-DD）'),
+})

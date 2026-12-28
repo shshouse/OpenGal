@@ -18,8 +18,11 @@ export function MarketSecondaryPanel(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col">
-      <div style={DRAG} className="flex h-12 shrink-0 items-center justify-between pl-4 pr-2.5">
-        <span className="text-[15px] font-semibold">模组市场</span>
+      <div
+        style={DRAG}
+        className="flex h-12 shrink-0 items-center justify-between border-b border-border pl-3.5 pr-2.5"
+      >
+        <span className="text-[13px] font-semibold tracking-tight">模组市场</span>
         <button
           type="button"
           onClick={() => void fetchList()}
@@ -27,15 +30,15 @@ export function MarketSecondaryPanel(): React.JSX.Element {
           title="刷新"
           aria-label="刷新模组市场"
           style={NO_DRAG}
-          className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+          className="flex size-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
         >
-          <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
+          <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-3 pt-1">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 pt-2.5">
         <section>
-          <div className="mb-1.5 px-2.5 text-xs font-medium text-faint">排序</div>
+          <div className="mb-1.5 px-2.5 font-mono text-[11px] font-medium uppercase tracking-wider text-faint">排序</div>
           <div className="space-y-0.5">
             {MARKET_SORTS.map((item) => {
               const active = sort === item.value
@@ -45,10 +48,10 @@ export function MarketSecondaryPanel(): React.JSX.Element {
                   type="button"
                   onClick={() => setSort(item.value)}
                   className={cn(
-                    'flex w-full items-center rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
+                    'flex w-full items-center rounded-md border px-2.5 py-1.5 text-left text-[13px] transition-colors',
                     active
-                      ? 'bg-secondary font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
+                      ? 'border-border bg-accent/80 font-medium text-foreground shadow-surface'
+                      : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
                   )}
                 >
                   {item.label}
@@ -59,16 +62,16 @@ export function MarketSecondaryPanel(): React.JSX.Element {
         </section>
 
         <section>
-          <div className="mb-1.5 px-2.5 text-xs font-medium text-faint">分类</div>
+          <div className="mb-1.5 px-2.5 font-mono text-[11px] font-medium uppercase tracking-wider text-faint">分类</div>
           <div className="space-y-0.5">
             <button
               type="button"
               onClick={() => setCategory(undefined)}
               className={cn(
-                'flex w-full items-center rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
+                'flex w-full items-center rounded-md border px-2.5 py-1.5 text-left text-[13px] transition-colors',
                 !category
-                  ? 'bg-secondary font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
+                  ? 'border-border bg-accent/80 font-medium text-foreground shadow-surface'
+                  : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
               )}
             >
               全部
@@ -81,10 +84,10 @@ export function MarketSecondaryPanel(): React.JSX.Element {
                   type="button"
                   onClick={() => setCategory(cat.id)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[13px] transition-colors',
+                    'flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-[13px] transition-colors',
                     active
-                      ? 'bg-secondary font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground',
+                      ? 'border-border bg-accent/80 font-medium text-foreground shadow-surface'
+                      : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
                   )}
                 >
                   <span className="truncate">{cat.name}</span>

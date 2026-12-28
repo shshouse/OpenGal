@@ -13,6 +13,7 @@ import {
 import type { AppConfig } from '@shared/types'
 import type { StorageUsage } from '@shared/app/storage'
 import { getErrorMessage } from '@shared/app/errors'
+import { WitnessSettings } from './WitnessSettings'
 
 interface EnvironmentSettingsProps {
   config: AppConfig | null
@@ -59,16 +60,29 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
     setFileDirs(config.tools.fileSearchDirs)
   }, [config])
 
-  async function handleSave(): Promise<void> {
+  async function persistEnv(overrides: {
+    gameEnabled?: boolean
+    screenWatch?: boolean
+    games?: string[]
+    provider?: 'local' | 'bing' | 'tavily'
+    tavilyKey?: string
+    fileDirs?: string[]
+  } = {}): Promise<void> {
+    const nextGameEnabled = overrides.gameEnabled ?? gameEnabled
+    const nextScreenWatch = overrides.screenWatch ?? screenWatch
+    const nextGames = overrides.games ?? games
+    const nextProvider = overrides.provider ?? provider
+    const nextTavilyKey = overrides.tavilyKey ?? tavilyKey
+    const nextFileDirs = overrides.fileDirs ?? fileDirs
     setSaving(true)
     setStatus(null)
     try {
       await onSave({
-        gameMode: { enabled: gameEnabled, games: games.map((g) => g.trim()).filter(Boolean) },
-        screen: { watch: screenWatch, excludeSelf: config?.screen?.excludeSelf ?? true },
+        gameMode: { enabled: nextGameEnabled, games: nextGames.map((g) => g.trim()).filter(Boolean) },
+        screen: { watch: nextScreenWatch, excludeSelf: config?.screen?.excludeSelf ?? true },
         tools: {
-          webSearch: { provider, tavilyKey: tavilyKey.trim() },
-          fileSearchDirs: fileDirs.map((d) => d.trim()).filter(Boolean),
+          webSearch: { provider: nextProvider, tavilyKey: nextTavilyKey.trim() },
+          fileSearchDirs: nextFileDirs.map((d) => d.trim()).filter(Boolean),
         },
       })
       setStatus('已保存')
@@ -77,6 +91,10 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
     } finally {
       setSaving(false)
     }
+  }
+
+  async function handleSave(): Promise<void> {
+    await persistEnv()
   }
 
   return (
@@ -90,7 +108,11 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
           <span className="relative inline-flex">
             <Checkbox
               checked={screenWatch}
-              onChange={(e) => setScreenWatch(e.target.checked)}
+              onChange={(e) => {
+                const next = e.target.checked
+                setScreenWatch(next)
+                void persistEnv({ screenWatch: next })
+              }}
             />
             <CheckboxIndicator />
           </span>
@@ -99,6 +121,8 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
           打开后角色能察觉屏幕的变化，并自己决定要不要细看。画面留在本机，只有角色真的要看的时候才发给模型。关闭时完全不采集。
         </p>
       </div>
+
+      <WitnessSettings config={config} onSave={onSave} />
 
       <div className="space-y-3 border-t border-border/50 pt-5">
         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -109,7 +133,11 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
           <span className="relative inline-flex">
             <Checkbox
               checked={gameEnabled}
-              onChange={(e) => setGameEnabled(e.target.checked)}
+              onChange={(e) => {
+                const next = e.target.checked
+                setGameEnabled(next)
+                void persistEnv({ gameEnabled: next })
+              }}
             />
             <CheckboxIndicator />
           </span>
@@ -124,8 +152,10 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
             placeholder="游戏关键词，如 endfield、原神（进程名或窗口标题包含即可）"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && newGame.trim()) {
-                setGames((prev) => [...new Set([...prev, newGame.trim()])])
+                const next = [...new Set([...games, newGame.trim()])]
+                setGames(next)
                 setNewGame('')
+                void persistEnv({ games: next })
               }
             }}
           />
@@ -134,14 +164,16 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
             variant="outline"
             onClick={() => {
               if (!newGame.trim()) return
-              setGames((prev) => [...new Set([...prev, newGame.trim()])])
+              const next = [...new Set([...games, newGame.trim()])]
+              setGames(next)
               setNewGame('')
+              void persistEnv({ games: next })
             }}
           >
             <Plus className="size-3.5" />
           </Button>
         </div>
-        <div className="divide-y divide-border/50 rounded-xl bg-card">
+        <div className="geist-surface divide-y divide-border">
           {games.length === 0 ? (
             <div className="p-5 text-center text-xs text-muted-foreground">
               暂无游戏，添加关键词后生效
@@ -157,7 +189,11 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
                   type="button"
                   title="删除"
                   className="shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => setGames((prev) => prev.filter((x) => x !== g))}
+                  onClick={() => {
+                    const next = games.filter((x) => x !== g)
+                    setGames(next)
+                    void persistEnv({ games: next })
+                  }}
                 >
                   <Trash2 className="size-3.5" />
                 </button>
@@ -176,7 +212,11 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
             <label className="text-xs font-medium text-muted-foreground">搜索源</label>
             <Select
               value={provider}
-              onValueChange={(v) => setProvider(v as 'local' | 'bing' | 'tavily')}
+              onValueChange={(v) => {
+                const next = v as 'local' | 'bing' | 'tavily'
+                setProvider(next)
+                void persistEnv({ provider: next })
+              }}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -213,8 +253,10 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
             placeholder="绝对路径，如 D:\MyProjects"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && newDir.trim()) {
-                setFileDirs((prev) => [...new Set([...prev, newDir.trim()])])
+                const next = [...new Set([...fileDirs, newDir.trim()])]
+                setFileDirs(next)
                 setNewDir('')
+                void persistEnv({ fileDirs: next })
               }
             }}
           />
@@ -223,15 +265,17 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
             variant="outline"
             onClick={() => {
               if (!newDir.trim()) return
-              setFileDirs((prev) => [...new Set([...prev, newDir.trim()])])
+              const next = [...new Set([...fileDirs, newDir.trim()])]
+              setFileDirs(next)
               setNewDir('')
+              void persistEnv({ fileDirs: next })
             }}
           >
             <Plus className="size-3.5" />
           </Button>
         </div>
         {fileDirs.length > 0 && (
-          <div className="divide-y divide-border/50 rounded-xl bg-card">
+          <div className="geist-surface divide-y divide-border">
             {fileDirs.map((d) => (
               <div
                 key={d}
@@ -242,7 +286,11 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
                   type="button"
                   title="删除"
                   className="shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => setFileDirs((prev) => prev.filter((x) => x !== d))}
+                  onClick={() => {
+                    const next = fileDirs.filter((x) => x !== d)
+                    setFileDirs(next)
+                    void persistEnv({ fileDirs: next })
+                  }}
                 >
                   <Trash2 className="size-3.5" />
                 </button>
@@ -257,7 +305,7 @@ export function EnvironmentSettings({ config, onSave }: EnvironmentSettingsProps
           <HardDrive className="size-4" /> 存储
         </div>
         {usage ? (
-          <div className="divide-y divide-border/50 rounded-xl bg-card text-xs">
+          <div className="geist-surface divide-y divide-border text-xs">
             {([
               ['记忆', usage.memory],
               ['角色素材', usage.roles],

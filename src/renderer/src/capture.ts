@@ -227,9 +227,199 @@ function compose(chosen: readonly number[]): string {
   return sheetCanvas.toDataURL('image/png')
 }
 
+const WITNESS_TILE_H = 720
+const WITNESS_MAX_TILE_W = 1280
+const WITNESS_SHEET_W = 1600
+const WITNESS_SHEET_H = 900
+
+interface WitnessStreamEntry {
+  sourceId: string
+  stream: MediaStream
+  video: HTMLVideoElement
+}
+
+let witnessStreams: WitnessStreamEntry[] = []
+let witnessScanCtx: CanvasRenderingContext2D | null = null
+let witnessCanvas: HTMLCanvasElement | null = null
+let witnessCtx: CanvasRenderingContext2D | null = null
+let witnessPrevHsv: Uint8Array | null = null
+let composeCanvas: HTMLCanvasElement | null = null
+let composeCtx: CanvasRenderingContext2D | null = null
+
+async function openDesktopVideo(
+  sourceId: string,
+  maxWidth: number,
+  maxHeight: number,
+  maxFrameRate: number,
+): Promise<{ stream: MediaStream; video: HTMLVideoElement }> {
+  const constraints = {
+    audio: false,
+    video: {
+      mandatory: {
+        chromeMediaSource: 'desktop',
+        chromeMediaSourceId: sourceId,
+        maxWidth,
+        maxHeight,
+        maxFrameRate,
+      },
+    },
+  } as unknown as MediaStreamConstraints
+  const s = await navigator.mediaDevices.getUserMedia(constraints)
+  const el = document.createElement('video')
+  el.srcObject = s
+  el.muted = true
+  await el.play()
+  await new Promise<void>((resolve, reject) => {
+    if (el.readyState >= 2) {
+      resolve()
+      return
+    }
+    el.addEventListener('loadeddata', () => resolve(), { once: true })
+    setTimeout(() => reject(new Error('见证采集流没有出帧')), 5000)
+  })
+  return { stream: s, video: el }
+}
+
+function witnessClose(): void {
+  for (const entry of witnessStreams) {
+    entry.stream.getTracks().forEach((track) => track.stop())
+  }
+  witnessStreams = []
+  witnessScanCtx = null
+  witnessCanvas = null
+  witnessCtx = null
+  witnessPrevHsv = null
+}
+
+async function witnessOpen(sources: Array<{ sourceId: string }>): Promise<number> {
+  witnessClose()
+  const opened: WitnessStreamEntry[] = []
+  try {
+    for (const src of sources) {
+      const { stream: s, video: el } = await openDesktopVideo(
+        src.sourceId,
+        WITNESS_MAX_TILE_W,
+        WITNESS_TILE_H,
+        1,
+      )
+      opened.push({ sourceId: src.sourceId, stream: s, video: el })
+    }
+  } catch (err) {
+    for (const entry of opened) {
+      entry.stream.getTracks().forEach((track) => track.stop())
+    }
+    throw err
+  }
+  witnessStreams = opened
+  const scan = document.createElement('canvas')
+  scan.width = SCAN_W
+  scan.height = SCAN_H
+  witnessScanCtx = context2d(scan)
+  witnessCanvas = document.createElement('canvas')
+  witnessCanvas.width = WITNESS_MAX_TILE_W
+  witnessCanvas.height = WITNESS_TILE_H
+  witnessCtx = context2d(witnessCanvas)
+  witnessPrevHsv = null
+  return witnessStreams.length
+}
+
+function witnessGrab(): { dataUrl: string; score: number } {
+  if (witnessStreams.length === 0 || !witnessCanvas || !witnessCtx || !witnessScanCtx) {
+    throw new Error('见证采集流未启动')
+  }
+  const widths = witnessStreams.map((entry) => {
+    const vw = entry.video.videoWidth || WITNESS_MAX_TILE_W
+    const vh = entry.video.videoHeight || WITNESS_TILE_H
+    return Math.min(WITNESS_MAX_TILE_W, Math.max(1, Math.round(vw * (WITNESS_TILE_H / vh))))
+  })
+  const totalW = widths.reduce((sum, w) => sum + w, 0)
+  if (witnessCanvas.width !== totalW || witnessCanvas.height !== WITNESS_TILE_H) {
+    witnessCanvas.width = totalW
+    witnessCanvas.height = WITNESS_TILE_H
+    witnessCtx = context2d(witnessCanvas)
+  }
+  let x = 0
+  for (let i = 0; i < witnessStreams.length; i++) {
+    const entry = witnessStreams[i]!
+    const w = widths[i]!
+    witnessCtx.drawImage(entry.video, x, 0, w, WITNESS_TILE_H)
+    x += w
+  }
+  witnessScanCtx.drawImage(witnessCanvas, 0, 0, SCAN_W, SCAN_H)
+  const hsv = toHsv(witnessScanCtx.getImageData(0, 0, SCAN_W, SCAN_H).data)
+  const score = witnessPrevHsv ? hsvDiffScore(witnessPrevHsv, hsv) : 255
+  witnessPrevHsv = hsv
+  return {
+    dataUrl: witnessCanvas.toDataURL('image/jpeg', 0.7),
+    score,
+  }
+}
+
+function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('图片解码失败'))
+    img.src = dataUrl
+  })
+}
+
+async function composeSheet(dataUrls: string[], labels: string[]): Promise<string> {
+  if (!composeCanvas || !composeCtx) {
+    composeCanvas = document.createElement('canvas')
+    composeCanvas.width = WITNESS_SHEET_W
+    composeCanvas.height = WITNESS_SHEET_H
+    composeCtx = context2d(composeCanvas)
+  }
+  composeCtx.fillStyle = '#0b0b0c'
+  composeCtx.fillRect(0, 0, WITNESS_SHEET_W, WITNESS_SHEET_H)
+
+  const cellW = WITNESS_SHEET_W / 2
+  const cellH = WITNESS_SHEET_H / 2
+  const cells: Array<[number, number, number, number]> =
+    dataUrls.length <= 1
+      ? [[0, 0, WITNESS_SHEET_W, WITNESS_SHEET_H]]
+      : [
+          [0, 0, cellW, cellH],
+          [cellW, 0, cellW, cellH],
+          [0, cellH, cellW, cellH],
+          [cellW, cellH, cellW, cellH],
+        ]
+
+  const count = Math.min(dataUrls.length, 4)
+  for (let i = 0; i < count; i++) {
+    const url = dataUrls[i]
+    const cell = cells[i]
+    if (!url || !cell) continue
+    const [cx, cy, cw, ch] = cell
+    const img = await loadImage(url)
+    const scale = Math.min(cw / Math.max(1, img.naturalWidth), ch / Math.max(1, img.naturalHeight))
+    const dw = Math.round(img.naturalWidth * scale)
+    const dh = Math.round(img.naturalHeight * scale)
+    const dx = cx + Math.floor((cw - dw) / 2)
+    const dy = cy + Math.floor((ch - dh) / 2)
+    composeCtx.drawImage(img, dx, dy, dw, dh)
+
+    const label = labels[i] ?? String(i + 1)
+    composeCtx.font = '600 18px system-ui, sans-serif'
+    composeCtx.textBaseline = 'top'
+    const textW = Math.ceil(composeCtx.measureText(label).width)
+    composeCtx.fillStyle = 'rgba(0,0,0,0.65)'
+    composeCtx.fillRect(cx + 8, cy + 8, textW + 14, 26)
+    composeCtx.fillStyle = '#ffffff'
+    composeCtx.fillText(label, cx + 15, cy + 11)
+  }
+
+  return composeCanvas.toDataURL('image/jpeg', 0.8)
+}
+
 Object.assign(globalThis, {
   __screenStart: start,
   __screenStop: stop,
   __screenPulse: pulse,
   __screenSheet: sheet,
+  __witnessOpen: witnessOpen,
+  __witnessGrab: witnessGrab,
+  __witnessClose: witnessClose,
+  __composeSheet: composeSheet,
 })

@@ -140,12 +140,12 @@ export function RoleCreatorPanel({
           </div>
         }
       >
-        <h1 className="truncate text-[15px] font-semibold">添加角色</h1>
+        <h1 className="truncate text-sm font-semibold tracking-tight">添加角色</h1>
       </MainHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[840px] flex-col gap-6 px-6 py-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-card px-5 py-4">
+          <div className="geist-surface flex flex-wrap items-center justify-between gap-4 px-5 py-4">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold">从社区市场挑选现成角色卡</div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -159,7 +159,7 @@ export function RoleCreatorPanel({
           </div>
 
           {error ? (
-            <div role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+            <div role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
               {error}
             </div>
           ) : null}
@@ -167,18 +167,18 @@ export function RoleCreatorPanel({
           <section className="flex flex-col gap-4">
             <div className="flex items-baseline justify-between">
               <h2 className="text-sm font-semibold">本地已下载的角色卡</h2>
-              <span className="text-xs text-faint tabular-nums">
+              <span className="font-mono text-xs text-faint tabular-nums">
                 共 {templates.length} 张可用角色卡
               </span>
             </div>
 
             {loading ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="h-24 rounded-xl bg-card/60" />
-                <div className="h-24 rounded-xl bg-card/60" />
+                <div className="geist-surface h-24 opacity-60" />
+                <div className="geist-surface h-24 opacity-60" />
               </div>
             ) : templates.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 rounded-xl bg-card px-4 py-12 text-center">
+              <div className="geist-surface flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
                 <p className="text-sm font-medium">本地还没有下载任何角色卡</p>
                 <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
                   前往模组市场下载喜欢的角色卡放入 mods 目录，即可在此一键唤醒陪伴。
@@ -209,10 +209,10 @@ export function RoleCreatorPanel({
                         type="button"
                         onClick={() => setSelectedTemplateId(tpl.id)}
                         className={cn(
-                          'flex items-start gap-3.5 rounded-xl p-4 text-left transition-colors',
+                          'flex items-start gap-3.5 rounded-lg border p-4 text-left transition-colors',
                           selected
-                            ? 'bg-secondary ring-1 ring-inset ring-foreground/25'
-                            : 'bg-card hover:bg-secondary',
+                            ? 'border-foreground/55 bg-secondary shadow-surface'
+                            : 'border-border bg-card hover:border-foreground/25 hover:bg-secondary/60',
                         )}
                       >
                         <RoleAvatar
@@ -254,7 +254,7 @@ export function RoleCreatorPanel({
                 </div>
 
                 {selectedTemplate ? (
-                  <div className="flex flex-wrap items-end gap-3 rounded-xl bg-card p-4">
+                  <div className="geist-surface flex flex-wrap items-end gap-3 p-4">
                     <div className="min-w-[200px] flex-1">
                       <label className="mb-1.5 block text-xs font-medium">角色称呼（留空沿用角色原名）</label>
                       <Input
@@ -296,7 +296,7 @@ export function RoleCreatorPanel({
             </button>
 
             {manualOpen ? (
-              <div className="mt-3 flex flex-col gap-4 rounded-xl bg-card p-5">
+              <div className="geist-surface mt-3 flex flex-col gap-4 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3.5">
                   <p className="text-xs text-muted-foreground">
                     若需要打包完整的立绘、音色样本并发布到市场，建议使用模组工坊可视化装配。

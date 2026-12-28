@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import Store from 'electron-store'
 import { app, safeStorage } from 'electron'
+import { DEFAULT_WITNESS_CONFIG, normalizeWitnessConfig } from '@shared/app/config'
 import type { AppConfig } from '@shared/types'
 import { toModUrl, getPreferenceRoot } from '../infra/paths'
 import { logBus } from '../infra/logBus'
@@ -81,10 +82,23 @@ const defaultConfig: AppConfig = {
   screen: {
     excludeSelf: true,
     watch: false
+  },
+  witness: {
+    ...DEFAULT_WITNESS_CONFIG,
+    displayIds: [...DEFAULT_WITNESS_CONFIG.displayIds],
+    excludeKeywords: [...DEFAULT_WITNESS_CONFIG.excludeKeywords]
   }
 }
 
 let store: Store<Record<string, unknown>> | null = null
+const configWriteListeners = new Set<(next: AppConfig) => void>()
+
+export function onConfigWritten(listener: (next: AppConfig) => void): () => void {
+  configWriteListeners.add(listener)
+  return () => {
+    configWriteListeners.delete(listener)
+  }
+}
 
 function configDir(): string {
   const dir = getPreferenceRoot()
@@ -144,9 +158,14 @@ function decryptSecret(value: string): string {
 
 export function readConfig(): AppConfig {
   const raw = getStore().store as unknown as AppConfig
+  const fallbackSubtitles = defaultConfig.subtitles ?? {
+    mode: 'translated' as const,
+    targetLanguage: 'system',
+  }
   const merged: AppConfig = {
     ...defaultConfig,
     ...raw,
+    subtitles: { ...fallbackSubtitles, ...(raw.subtitles ?? {}) },
     llm: { ...defaultConfig.llm, ...(raw.llm ?? {}) },
     tts: { ...defaultConfig.tts, ...(raw.tts ?? {}) },
     asr: { ...defaultConfig.asr, ...(raw.asr ?? {}) },
@@ -158,7 +177,9 @@ export function readConfig(): AppConfig {
       fileSearchDirs: raw.tools?.fileSearchDirs ?? defaultConfig.tools.fileSearchDirs,
     },
     gameMode: { ...defaultConfig.gameMode, ...(raw.gameMode ?? {}) },
-    startup: { ...defaultConfig.startup, ...(raw.startup ?? {}) }
+    startup: { ...defaultConfig.startup, ...(raw.startup ?? {}) },
+    screen: { ...defaultConfig.screen, ...(raw.screen ?? {}) },
+    witness: normalizeWitnessConfig(raw.witness),
   }
   merged.asr.engine = normalizeAsrEngine(merged.asr.engine as string)
   merged.asr.mode = normalizeAsrMode(merged.asr.mode as string)
@@ -190,12 +211,18 @@ function summarizePatch(patch: Partial<AppConfig>): string {
 
 export function writeConfig(patch: Partial<AppConfig>): AppConfig {
   const current = readConfig()
+  const currentSubtitles = current.subtitles ?? {
+    mode: 'translated' as const,
+    targetLanguage: 'system',
+  }
   const next: AppConfig = {
     ...current,
     ...patch,
+    subtitles: { ...currentSubtitles, ...(patch.subtitles ?? {}) },
     llm: { ...current.llm, ...(patch.llm ?? {}) },
     tts: { ...current.tts, ...(patch.tts ?? {}) },
     asr: { ...current.asr, ...(patch.asr ?? {}) },
+    memory: { ...current.memory, ...(patch.memory ?? {}) },
     tools: {
       ...current.tools,
       ...(patch.tools ?? {}),
@@ -203,7 +230,11 @@ export function writeConfig(patch: Partial<AppConfig>): AppConfig {
       fileSearchDirs: patch.tools?.fileSearchDirs ?? current.tools.fileSearchDirs,
     },
     gameMode: { ...current.gameMode, ...(patch.gameMode ?? {}) },
+    startup: { ...current.startup, ...(patch.startup ?? {}) },
     screen: { ...current.screen, ...(patch.screen ?? {}) },
+    witness: normalizeWitnessConfig(
+      patch.witness ? { ...current.witness, ...patch.witness } : current.witness,
+    ),
     model: patch.model === undefined ? current.model : patch.model
   }
   const persisted: Record<string, unknown> = {
@@ -229,5 +260,12 @@ export function writeConfig(patch: Partial<AppConfig>): AppConfig {
   }
   getStore().set(persisted)
   logBus.info('config', `配置更新: ${summarizePatch(patch)}`)
+  for (const listener of configWriteListeners) {
+    try {
+      listener(next)
+    } catch {
+      // 单个监听器异常不能阻断配置保存
+    }
+  }
   return next
 }

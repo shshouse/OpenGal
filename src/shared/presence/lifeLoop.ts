@@ -30,6 +30,7 @@ export interface LifeTickContext {
   recentChatLines: readonly string[]
   activeWindowTitle?: string
   userIdleSec?: number
+  witnessToday?: string
   availableOutfits?: readonly string[]
   canSpeakToUser: boolean
   canObserveScreen?: boolean
@@ -99,6 +100,7 @@ export function buildSharedPrefixLifeTail(ctx: Omit<LifeTickContext, 'personaSum
     ctx.state.shortTermGoal ? `近期打算：${ctx.state.shortTermGoal}` : '',
     ctx.activeWindowTitle ? `电脑前台窗口：${ctx.activeWindowTitle}` : '',
     typeof ctx.userIdleSec === 'number' ? `距上次互动：${ctx.userIdleSec} 秒` : '',
+    ctx.witnessToday ? ctx.witnessToday : '',
     ctx.memoryBlock ? `\n${ctx.memoryBlock}` : '',
     '',
     '你刚才的生活轨迹：',

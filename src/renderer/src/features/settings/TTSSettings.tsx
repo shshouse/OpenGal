@@ -221,8 +221,22 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
     setLogVisible(true)
   }
 
-  function update<K extends keyof TTSConfig>(key: K, value: TTSConfig[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }))
+  function update<K extends keyof TTSConfig>(key: K, value: TTSConfig[K], autoSave = false) {
+    setForm((prev) => {
+      const next = { ...prev, [key]: value }
+      if (autoSave) {
+        void onSave({ tts: next })
+          .then(async () => {
+            await window.opengal.tts.reset()
+            void window.opengal.boot.recheckTts()
+            setStatus('已保存')
+          })
+          .catch((error: unknown) => {
+            setStatus(`保存失败: ${getErrorMessage(error)}`)
+          })
+      }
+      return next
+    })
   }
 
   async function handleSave(): Promise<void> {
@@ -291,14 +305,14 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
       </div>
 
       {activeRole && cardVoice && (
-        <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+        <div className="geist-surface px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
           当前角色「{activeRole.displayName ?? activeRole.name}」的语音由角色卡提供
           （{activeRole.voice?.configRef}）。带「角色卡」标记的字段以卡为准（灰显不可编辑，
           修改需编辑卡内配置）；其余字段为全局默认值。
         </div>
       )}
       {activeRole?.voice?.configRef && !cardVoice && (
-        <div className="rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
+        <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
           当前角色的语音配置（{activeRole.voice.configRef}）读取失败：合成时将使用下方全局值
           或无参考文本模式。
         </div>
@@ -309,7 +323,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
         <span className="relative inline-flex">
           <Checkbox
             checked={form.enabled}
-            onChange={(e) => update('enabled', e.target.checked)}
+            onChange={(e) => update('enabled', e.target.checked, true)}
           />
           <CheckboxIndicator />
         </span>
@@ -326,7 +340,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
         </label>
         <Select
           value={form.provider}
-          onValueChange={(v) => update('provider', v as TTSConfig['provider'])}
+          onValueChange={(v) => update('provider', v as TTSConfig['provider'], true)}
         >
           <SelectTrigger>
             <SelectValue />
@@ -339,13 +353,13 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
       </div>
 
       {engineMismatch && (
-        <div className="rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
+        <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
           当前角色模型为 {cardEngine} 格式，与所选引擎不匹配，该角色的回复将没有语音。
         </div>
       )}
 
       {form.provider === 'genie' && (
-        <div className="rounded-xl bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
+        <div className="geist-surface px-3.5 py-2.5 text-xs text-muted-foreground">
           Genie 需使用 ONNX 格式模型权重（可通过 scripts/tts/convert_to_onnx.py 转换）。
         </div>
       )}
@@ -454,7 +468,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
             </label>
             <Select
               value={String(effective('referenceLanguage'))}
-              onValueChange={(v) => update('referenceLanguage', v as TTSConfig['referenceLanguage'])}
+              onValueChange={(v) => update('referenceLanguage', v as TTSConfig['referenceLanguage'], true)}
               disabled={fromCard('referenceLanguage')}
             >
               <SelectTrigger>
@@ -476,7 +490,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
             </label>
             <Select
               value={String(effective('outputLanguage'))}
-              onValueChange={(v) => update('outputLanguage', v as TTSConfig['outputLanguage'])}
+              onValueChange={(v) => update('outputLanguage', v as TTSConfig['outputLanguage'], true)}
               disabled={fromCard('outputLanguage')}
             >
               <SelectTrigger>
@@ -517,7 +531,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
           </label>
           <Select
             value={String(effective('referenceLanguage'))}
-            onValueChange={(v) => update('referenceLanguage', v as TTSConfig['referenceLanguage'])}
+            onValueChange={(v) => update('referenceLanguage', v as TTSConfig['referenceLanguage'], true)}
             disabled={fromCard('referenceLanguage')}
           >
             <SelectTrigger>
@@ -539,7 +553,7 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
           {health === 'unknown' && <span className="text-muted-foreground">检测中...</span>}
           {health === 'stopped' && <span className="text-muted-foreground">未运行</span>}
           {health === 'starting' && (
-            <span className="text-amber-600 dark:text-amber-400">进程在但端口不可达</span>
+            <span className="text-amber-400">进程在但端口不可达</span>
           )}
           {health === 'ready' && (
             <span className="text-emerald-600 dark:text-emerald-400">运行中（已就绪）</span>
@@ -561,14 +575,14 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
           <span className="text-xs text-muted-foreground">监听端口: {serverPort}</span>
         )}
         {health === 'starting' && healthDetail && (
-          <span className="text-xs text-amber-600 dark:text-amber-400 break-all">
+          <span className="text-xs text-amber-400 break-all">
             {healthDetail}
           </span>
         )}
       </div>
 
       {portMismatch && (
-        <div className="rounded-xl bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
+        <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-400">
           端口（{formPort}）与服务监听端口（{serverPort}）不一致，请重启服务。
         </div>
       )}
@@ -588,8 +602,8 @@ export function TTSSettings({ config, onSave }: TTSSettingsProps) {
 
       {logVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[80vh] w-full max-w-3xl flex-col rounded-2xl bg-popover shadow-2xl shadow-black/60 ring-1 ring-white/[0.08]">
-            <div className="flex items-center justify-between border-b border-border/50 px-5 py-3">
+          <div className="geist-float flex max-h-[80vh] w-full max-w-3xl flex-col rounded-lg">
+            <div className="flex items-center justify-between border-b border-border px-5 py-3">
               <span className="text-sm font-semibold">TTS 服务日志</span>
               <Button size="sm" variant="ghost" onClick={() => setLogVisible(false)}>
                 关闭

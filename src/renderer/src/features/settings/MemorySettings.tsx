@@ -215,7 +215,7 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
       </div>
 
       {error && (
-        <div className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       )}
@@ -249,7 +249,7 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
         <h4 className="text-xs font-medium text-muted-foreground">
           事实 ({filteredFacts.filter((f) => f.status === 'active').length} 条活跃)
         </h4>
-        <div className="max-h-64 divide-y divide-border/50 overflow-auto rounded-xl bg-card">
+        <div className="geist-surface max-h-64 divide-y divide-border overflow-auto">
           {filteredFacts.length === 0 ? (
             <div className="p-6 text-center text-xs text-muted-foreground">暂无记忆</div>
           ) : (
@@ -358,7 +358,7 @@ export function MemorySettings({ roleId }: { roleId?: string } = {}) {
         <h4 className="text-xs font-medium text-muted-foreground">
           故事 ({filteredStories.filter((s) => s.status === 'active').length} 条活跃)
         </h4>
-        <div className="max-h-48 divide-y divide-border/50 overflow-auto rounded-xl bg-card">
+        <div className="geist-surface max-h-48 divide-y divide-border overflow-auto">
           {filteredStories.length === 0 ? (
             <div className="p-6 text-center text-xs text-muted-foreground">暂无故事</div>
           ) : (

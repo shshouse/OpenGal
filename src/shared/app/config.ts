@@ -9,6 +9,7 @@ export interface LLMConfig {
   maxTokens?: number
   contextWindow?: number
   multimodal?: boolean
+  visionCheckedFor?: string
   thinking?: boolean
   thinkingBudget?: number
 }
@@ -125,6 +126,45 @@ export interface ScreenConfig {
   watch: boolean
 }
 
+export interface WitnessConfig {
+  enabled: boolean
+  captureIntervalSec: number
+  judgeIntervalSec: number
+  /** 为空表示默认只看主屏 */
+  displayIds: string[]
+  excludeKeywords: string[]
+  sessionGapMin: number
+}
+
+export const DEFAULT_WITNESS_CONFIG: WitnessConfig = {
+  enabled: false,
+  captureIntervalSec: 5,
+  judgeIntervalSec: 120,
+  displayIds: [],
+  excludeKeywords: ['密码', 'password', 'KeePass', '1Password', 'Bitwarden', '银行', '网银', '支付宝'],
+  sessionGapMin: 10,
+}
+
+export function normalizeWitnessConfig(raw?: Partial<WitnessConfig> | null): WitnessConfig {
+  const clampInt = (val: unknown, fallback: number, min: number, max: number): number => {
+    const n = typeof val === 'number' ? val : Number(val)
+    if (!Number.isFinite(n)) return fallback
+    return Math.min(max, Math.max(min, Math.round(n)))
+  }
+  const cleanList = (val: unknown, fallback: readonly string[]): string[] => {
+    if (!Array.isArray(val)) return [...fallback]
+    return [...new Set(val.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean))]
+  }
+  return {
+    enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_WITNESS_CONFIG.enabled,
+    captureIntervalSec: clampInt(raw?.captureIntervalSec, DEFAULT_WITNESS_CONFIG.captureIntervalSec, 3, 60),
+    judgeIntervalSec: clampInt(raw?.judgeIntervalSec, DEFAULT_WITNESS_CONFIG.judgeIntervalSec, 60, 600),
+    displayIds: cleanList(raw?.displayIds, DEFAULT_WITNESS_CONFIG.displayIds),
+    excludeKeywords: cleanList(raw?.excludeKeywords, DEFAULT_WITNESS_CONFIG.excludeKeywords),
+    sessionGapMin: clampInt(raw?.sessionGapMin, DEFAULT_WITNESS_CONFIG.sessionGapMin, 3, 60),
+  }
+}
+
 export interface StartupConfig {
   greetingEnabled: boolean
 }
@@ -150,4 +190,5 @@ export interface AppConfig {
   gameMode: GameModeConfig
   startup: StartupConfig
   screen: ScreenConfig
+  witness: WitnessConfig
 }

@@ -72,7 +72,7 @@ export function PluginSettings() {
       )}
 
       {plugins?.map((p) => (
-        <div key={p.id} className="space-y-1.5 rounded-xl bg-card p-4">
+        <div key={p.id} className="geist-surface space-y-1.5 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm font-medium truncate">
               {p.name} <span className="text-xs text-muted-foreground">v{p.version}</span>

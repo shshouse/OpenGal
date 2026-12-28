@@ -11,7 +11,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProp
       <select
         ref={ref}
         className={cn(
-          'h-9 w-full appearance-none rounded-lg border-0 bg-secondary/85 pl-3 pr-8 text-sm text-foreground ring-1 ring-inset ring-white/[0.06] transition-[color,background-color,box-shadow] [color-scheme:dark] focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/25 disabled:cursor-not-allowed disabled:opacity-45',
+          'h-8 w-full appearance-none rounded-md border border-input bg-background pl-3 pr-8 text-[13px] text-foreground transition-[color,background-color,border-color,box-shadow] [color-scheme:dark] hover:border-foreground/25 focus-visible:border-foreground/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/10 disabled:cursor-not-allowed disabled:opacity-45',
           className,
         )}
         {...props}
@@ -20,7 +20,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProp
       </select>
       <ChevronDown
         aria-hidden
-        className="pointer-events-none absolute right-2.5 size-4 text-muted-foreground"
+        className="pointer-events-none absolute right-2.5 size-3.5 text-muted-foreground"
       />
     </div>
   ),

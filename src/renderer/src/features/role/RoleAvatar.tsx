@@ -20,7 +20,13 @@ export function RoleAvatar({ src, region, label, className }: {
       }
     : undefined
   return (
-    <span className={cn('relative inline-block shrink-0 overflow-hidden rounded-full bg-muted', className)} title={label}>
+    <span
+      className={cn(
+        'relative inline-block shrink-0 overflow-hidden rounded-md bg-secondary ring-1 ring-border/80',
+        className,
+      )}
+      title={label}
+    >
       {src ? (
         <img
           src={src}
@@ -30,7 +36,9 @@ export function RoleAvatar({ src, region, label, className }: {
           style={style}
           onLoad={(event) => setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
         />
-      ) : <span className="flex h-full w-full items-center justify-center">{label.slice(0, 1)}</span>}
+      ) : (
+        <span className="flex h-full w-full items-center justify-center font-mono">{label.slice(0, 1)}</span>
+      )}
     </span>
   )
 }

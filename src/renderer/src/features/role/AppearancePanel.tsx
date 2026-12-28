@@ -94,7 +94,7 @@ export function AppearancePanel({
 
   return (
     <div className="space-y-5">
-      <Section title="头像" description="在对话中显示的圆形头像。">
+      <Section title="头像" description="在导航栏、列表与对话中展示的角色头像。">
         <div className="flex items-center gap-3">
           <RoleAvatar src={source} region={role.performance.avatar} label={role.displayName ?? role.name} className="size-14 bg-secondary text-base font-medium text-foreground" />
           <Button type="button" variant="outline" size="sm" onClick={startAvatarEdit}>

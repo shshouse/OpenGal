@@ -32,6 +32,7 @@ export default function MateView(): React.JSX.Element {
   const [zoomLabel, setZoomLabel] = React.useState<string | null>(null)
   const [liveActivity, setLiveActivity] = React.useState('')
   const [lifePaused, setLifePaused] = React.useState(true)
+  const [witnessActive, setWitnessActive] = React.useState(false)
   const lastMoodRef = React.useRef<string>('')
   const dragRef = React.useRef<{ x: number; y: number; dragging: boolean } | null>(null)
   const stageRef = React.useRef<HTMLDivElement | null>(null)
@@ -59,8 +60,15 @@ export default function MateView(): React.JSX.Element {
     const offStatus = window.opengal.mate.onStatus?.((status) => {
       if (typeof status.locked === 'boolean') setLocked(status.locked)
     })
+    void window.opengal.witness?.status?.().then((res) => {
+      if (res?.success && res.data) setWitnessActive(res.data.active)
+    }).catch(() => {})
+    const offWitness = window.opengal.witness?.onChanged?.((st) => {
+      setWitnessActive(st.active)
+    })
     return () => {
       offStatus?.()
+      offWitness?.()
       if (zoomTimerRef.current !== null) window.clearTimeout(zoomTimerRef.current)
       window.opengal.mate.setIgnoreMouse(false)
     }
@@ -281,8 +289,8 @@ export default function MateView(): React.JSX.Element {
       }}
     >
       {drawerOpen ? (
-        <aside className="flex h-full w-[332px] shrink-0 flex-col overflow-hidden rounded-2xl bg-background/95 text-foreground shadow-2xl shadow-black/60 ring-1 ring-white/[0.08]">
-          <header className="flex h-11 shrink-0 items-center justify-between border-b border-border/50 px-3.5">
+        <aside className="geist-float flex h-full w-[332px] shrink-0 flex-col overflow-hidden rounded-lg bg-background/95 text-foreground">
+          <header className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3.5">
             <span className="truncate text-xs font-medium">{roleLabel} · 对话记录</span>
             <div className="flex items-center gap-1">
               <Button
@@ -322,7 +330,7 @@ export default function MateView(): React.JSX.Element {
             if (locked && !drawerOpen) window.opengal.mate.setIgnoreMouse(true)
           }}
           className={cn(
-            'z-20 flex items-center justify-between gap-1.5 rounded-xl bg-popover/95 px-2.5 py-1.5 text-popover-foreground shadow-xl shadow-black/50 ring-1 ring-white/[0.08] transition-opacity',
+            'geist-float z-20 flex items-center justify-between gap-1.5 rounded-lg bg-popover/95 px-2.5 py-1.5 transition-opacity',
             controlsHovered || drawerOpen || !activeRole ? 'opacity-100' : 'opacity-0 focus-within:opacity-100',
           )}
         >
@@ -450,15 +458,39 @@ export default function MateView(): React.JSX.Element {
             onSnapshot={(dataUrl) => window.opengal.mate.emitAvatar(dataUrl)}
           />
 
+          {witnessActive ? (
+            <button
+              type="button"
+              onMouseEnter={() => window.opengal.mate.setIgnoreMouse(false)}
+              onMouseLeave={() => {
+                if (locked && !drawerOpen) window.opengal.mate.setIgnoreMouse(true)
+              }}
+              onClick={() => {
+                void window.opengal.config.get().then((res) => {
+                  if (res.success && res.data) {
+                    void window.opengal.config.set({
+                      witness: { ...res.data.witness, enabled: false },
+                    })
+                  }
+                })
+              }}
+              title="点击暂停陪伴见证"
+              className="geist-float absolute right-2 top-2 z-20 inline-flex items-center gap-1.5 rounded-full bg-popover/95 px-2.5 py-0.5 text-xs text-foreground transition-colors hover:bg-accent"
+            >
+              <span className="size-1.5 rounded-full bg-online" />
+              见证中
+            </button>
+          ) : null}
+
           {zoomLabel ? (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex justify-center">
-              <span className="rounded-full bg-popover/95 px-2.5 py-0.5 text-xs font-medium tabular-nums text-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08]">
+              <span className="geist-float rounded-full bg-popover/95 px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-foreground">
                 {zoomLabel}
               </span>
             </div>
           ) : controlsHovered && running && liveActivity ? (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
-              <span className="max-w-full truncate rounded-full bg-popover/90 px-2.5 py-0.5 text-xs text-muted-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08]">
+              <span className="geist-float max-w-full truncate rounded-full bg-popover/95 px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
                 {liveActivity}
               </span>
             </div>
@@ -466,7 +498,7 @@ export default function MateView(): React.JSX.Element {
 
           {subtitleLine ? (
             <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10">
-              <div className="rounded-xl bg-popover/95 px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-xl shadow-black/50 ring-1 ring-white/[0.08]">
+              <div className="geist-float rounded-lg bg-popover/95 px-3 py-2 text-xs leading-relaxed">
                 <p className="line-clamp-4 whitespace-pre-wrap break-words">{subtitleLine}</p>
               </div>
             </div>

@@ -311,12 +311,30 @@ export function messagesInRange(
   fromTs: number,
   toTs: number,
   limit = 6,
+  roomId?: string,
+): MessageRow[] {
+  const handle = openRoleDb(roleId)
+  const roomSql = roomId ? ' AND room_id = ?' : ''
+  const params = roomId ? [roomId, fromTs, toTs, limit] : [fromTs, toTs, limit]
+  return handle.port
+    .query<RawMessageRow>(
+      `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE archived < 2${roomSql} AND ts >= ? AND ts <= ? ORDER BY ts, id LIMIT ?`,
+      params,
+    )
+    .map((r) => toMessageRow(roleId, r))
+}
+
+export function listRoomMessagesAfter(
+  roleId: string,
+  roomId: string,
+  afterTs: number,
+  limit = 200,
 ): MessageRow[] {
   const handle = openRoleDb(roleId)
   return handle.port
     .query<RawMessageRow>(
-      `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE archived < 2 AND ts >= ? AND ts <= ? ORDER BY ts, id LIMIT ?`,
-      [fromTs, toTs, limit],
+      `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE room_id = ? AND archived < 2 AND ts > ? ORDER BY ts, id LIMIT ?`,
+      [roomId, afterTs, Math.max(1, limit)],
     )
     .map((r) => toMessageRow(roleId, r))
 }
@@ -327,6 +345,7 @@ export function saveChatMessages(
     role: string
     content?: unknown
     roomId?: string
+    kind?: string
     speakerId?: string
     speakerName?: string
     emotion?: string
@@ -353,6 +372,7 @@ export function saveChatMessages(
       if (!item) continue
       const ts = typeof item.ts === 'number' && Number.isFinite(item.ts) ? item.ts : base + i
       const roomId = typeof item.roomId === 'string' && item.roomId.trim() ? item.roomId.trim() : 'direct'
+      const kind = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : 'chat'
       const speakerId = typeof item.speakerId === 'string' && item.speakerId.trim() ? item.speakerId.trim() : null
       const speakerName = typeof item.speakerName === 'string' && item.speakerName.trim() ? item.speakerName.trim() : null
       const emotion = typeof item.emotion === 'string' && item.emotion.trim() ? item.emotion.trim() : null
@@ -374,7 +394,7 @@ export function saveChatMessages(
       const { contentText, attachmentsJson } = serializeChatContent(item)
       const info = handle.port.run(
         `INSERT OR IGNORE INTO messages(${INSERT_COLS})
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'chat', ?, ?, ?)`,
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
         [
           roomId,
           item.role,
@@ -387,6 +407,7 @@ export function saveChatMessages(
           voiceRelPath,
           voiceDurationMs,
           ts,
+          kind,
           clientId,
           translation,
           translationLang,
@@ -403,8 +424,10 @@ export function saveChatMessages(
         if (existing) ids.push(Number(existing.id))
       }
 
-      const visible = visibleMessageText(contentText).trim()
-      if (visible) lastPreview = visible.slice(0, 80)
+      if (roomId === 'direct') {
+        const visible = visibleMessageText(contentText).trim()
+        if (visible) lastPreview = visible.slice(0, 80)
+      }
     }
   })
 
@@ -477,6 +500,20 @@ export function getMessageById(roleId: string, messageId: number): MessageRow | 
     `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? LIMIT 1`,
     [messageId],
   )[0]
+  return found ? toMessageRow(roleId, found) : null
+}
+
+export function getMessageRowById(
+  roleId: string,
+  id: number,
+  roomId?: string,
+): MessageRow | null {
+  const handle = openRoleDb(roleId)
+  const sql = roomId
+    ? `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? AND room_id = ? LIMIT 1`
+    : `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ? LIMIT 1`
+  const params = roomId ? [id, roomId] : [id]
+  const found = handle.port.query<RawMessageRow>(sql, params)[0]
   return found ? toMessageRow(roleId, found) : null
 }
 

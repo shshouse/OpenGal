@@ -56,8 +56,23 @@ interface ActiveRoleSlot {
 }
 
 const slots = new Map<string, ActiveRoleSlot>()
+const poolListeners = new Set<(snap: RuntimePoolSnapshot) => void>()
+let witnessTodayProvider: ((roleId: string) => string | undefined) | null = null
 let focusedRoleId: string | null = null
 let initialized = false
+
+export function onRuntimePoolChanged(listener: (snap: RuntimePoolSnapshot) => void): () => void {
+  poolListeners.add(listener)
+  return () => {
+    poolListeners.delete(listener)
+  }
+}
+
+export function setWitnessTodayProvider(
+  provider: ((roleId: string) => string | undefined) | null,
+): void {
+  witnessTodayProvider = provider
+}
 
 function broadcast(channel: string, payload: unknown): void {
   try {
@@ -134,6 +149,13 @@ export function getRuntimePoolSnapshot(): RuntimePoolSnapshot {
 function emitPoolChanged(): RuntimePoolSnapshot {
   const snap = getRuntimePoolSnapshot()
   broadcast(IpcChannels.runtime.changed, snap)
+  for (const listener of poolListeners) {
+    try {
+      listener(snap)
+    } catch {
+      // 监听器异常不阻断运行时状态广播
+    }
+  }
   return snap
 }
 
@@ -423,6 +445,7 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       recentLifeLogs: recentLogs,
       activeWindowTitle,
       userIdleSec,
+      witnessToday: witnessTodayProvider?.(roleId),
       availableOutfits: outfits,
       canSpeakToUser,
       canObserveScreen,

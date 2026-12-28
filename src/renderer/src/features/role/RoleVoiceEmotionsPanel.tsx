@@ -171,7 +171,7 @@ export function RoleVoiceEmotionsPanel({
   const emotionEntries = Object.entries(emotions)
 
   return (
-    <div className="space-y-4 rounded-xl bg-card p-4">
+    <div className="geist-surface space-y-4 p-4">
       <div className="space-y-1">
         <div className="text-xs font-medium">角色音色与多情绪样本</div>
         <p className="text-xs text-muted-foreground">
@@ -232,7 +232,7 @@ export function RoleVoiceEmotionsPanel({
         </label>
       ) : null}
 
-      <div className="space-y-2 rounded-xl bg-background/70 p-3.5">
+      <div className="space-y-2 rounded-lg border border-border bg-background p-3.5">
         <div className="text-xs font-medium">默认平静样本 (neutral 回退基准)</div>
         <div className="flex gap-2">
           <NativeSelect
@@ -286,7 +286,7 @@ export function RoleVoiceEmotionsPanel({
         {emotionEntries.length > 0 ? (
           <div className="space-y-2.5">
             {emotionEntries.map(([emo, sample]) => (
-              <div key={emo} className="space-y-2 rounded-xl bg-background/70 p-3.5">
+              <div key={emo} className="space-y-2 rounded-lg border border-border bg-background p-3.5">
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-medium text-foreground">
                     {emo}

@@ -2,6 +2,7 @@ import { ipcMain, BrowserWindow, dialog } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import type { LLMRequest } from '@shared/types'
 import { callLLM, callLLMStream, abortStream, listProviderModels } from '../services/llm/client'
+import { runAndApplyVisionProbe } from '../services/llm/visionProbe'
 import { getToolDefinitions, executeTool } from '../services/tools'
 import { inlineAttachments } from '../services/infra/media'
 import { scanPlugins, setPluginEnabled, rescanPlugins, getPluginManifest } from '../services/extension/pluginRegistry'
@@ -46,6 +47,8 @@ export function registerLlmIpc(): void {
   handleValidated(IpcChannels.llm.listModels, [z.string().min(1), z.string()], (baseURL, apiKey) =>
     listProviderModels(baseURL, apiKey),
   )
+
+  ipcMain.handle(IpcChannels.llm.probeVision, () => wrap(() => runAndApplyVisionProbe()))
 
   ipcMain.handle(IpcChannels.tools.list, () => wrap(() => getToolDefinitions()))
   handleValidated(IpcChannels.tools.execute, [z.string().min(1), z.string()], (name, argsJson) =>

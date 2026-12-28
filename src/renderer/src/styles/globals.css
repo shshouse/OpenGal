@@ -3,75 +3,49 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 9%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 9%;
-    --primary: 240 7% 93%;
-    --primary-foreground: 240 6% 10%;
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 45%;
-    --accent: 0 0% 96%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84.2% 60.2%;
+  :root,
+  .dark {
+    color-scheme: dark;
+    --background: 0 0% 0%;
+    --foreground: 0 0% 93%;
+    --card: 0 0% 4%;
+    --card-foreground: 0 0% 93%;
+    --popover: 0 0% 5%;
+    --popover-foreground: 0 0% 93%;
+    --primary: 0 0% 93%;
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 7.5%;
+    --secondary-foreground: 0 0% 93%;
+    --muted: 0 0% 7.5%;
+    --muted-foreground: 0 0% 63%;
+    --faint: 0 0% 42%;
+    --accent: 0 0% 11.5%;
+    --accent-foreground: 0 0% 93%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 90%;
-    --input: 0 0% 90%;
-    --ring: 192 78% 55%;
-    --radius: 0.625rem;
-    --brand: 192 78% 55%;
-    --brand-foreground: 200 65% 8%;
-    --faint: 0 0% 60%;
-    --rail: 0 0% 96%;
-    --sidebar: 0 0% 98%;
-    --online: 137 55% 40%;
+    --border: 0 0% 12.5%;
+    --input: 0 0% 16.5%;
+    --ring: 0 0% 93%;
+    --radius: 0.5rem;
+    --brand: 0 0% 93%;
+    --brand-foreground: 0 0% 4%;
+    --rail: 0 0% 0%;
+    --sidebar: 0 0% 2.7%;
+    --online: 142 71% 45%;
+    --shadow-surface: inset 0 1px 0 0 rgba(255, 255, 255, 0.035);
+    --shadow-elevated: 0 18px 44px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px hsl(var(--border));
     --duration-control: 120ms;
     --duration-overlay: 180ms;
     --ease-control: cubic-bezier(0.2, 0, 0, 1);
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+    --font-sans: 'Geist Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
     --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
-  }
-
-  /* 中性冷灰分三层：导航栏 < 会话列表 < 聊天区；气泡与输入条用 secondary 再抬一层，不靠边框分区 */
-  .dark {
-    color-scheme: dark;
-    --background: 240 6% 10%;
-    --foreground: 240 7% 93%;
-    --card: 240 5% 13%;
-    --card-foreground: 240 7% 93%;
-    --popover: 240 5% 15%;
-    --popover-foreground: 240 7% 93%;
-    --primary: 240 7% 93%;
-    --primary-foreground: 240 6% 10%;
-    --secondary: 240 5% 15%;
-    --secondary-foreground: 240 7% 93%;
-    --muted: 240 5% 15%;
-    --muted-foreground: 240 4% 62%;
-    --faint: 240 4% 42%;
-    --accent: 240 5% 19%;
-    --accent-foreground: 240 7% 93%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5% 17%;
-    --input: 240 5% 21%;
-    --ring: 240 5% 65%;
-    --brand: 240 7% 93%;
-    --brand-foreground: 240 6% 10%;
-    --rail: 240 6% 6%;
-    --sidebar: 240 7% 8%;
-    --online: 137 50% 48%;
   }
 
   * {
     @apply border-border;
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -86,11 +60,11 @@
 
   *::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: hsl(var(--muted-foreground) / 0.3);
+    background: hsl(var(--muted-foreground) / 0.25);
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
+    background: hsl(var(--muted-foreground) / 0.45);
   }
 
   *::-webkit-scrollbar-button {
@@ -103,7 +77,7 @@
   }
 
   :where(button, [role='button'], [role='tab']):focus-visible {
-    outline: 2px solid hsl(var(--ring) / 0.65);
+    outline: 2px solid hsl(var(--ring) / 0.55);
     outline-offset: 2px;
   }
 
@@ -117,6 +91,13 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
+    font-feature-settings: 'cv01', 'ss01';
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
   }
 
   code,
@@ -127,9 +108,20 @@
   }
 }
 
-@layer utilities {
-  .bubble-self {
-    background-color: hsl(240 5% 22%);
+@layer components {
+  .geist-surface {
+    @apply rounded-lg border border-border bg-card;
+    box-shadow: var(--shadow-surface);
+  }
+
+  .geist-float {
+    @apply border border-border bg-popover text-popover-foreground;
+    box-shadow: var(--shadow-elevated);
+  }
+
+  .geist-grid-bg {
+    background-image: radial-gradient(hsl(var(--foreground) / 0.08) 1px, transparent 1px);
+    background-size: 16px 16px;
   }
 }
 

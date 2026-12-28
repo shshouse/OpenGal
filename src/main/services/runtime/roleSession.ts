@@ -3,11 +3,14 @@ import { BrowserWindow } from 'electron'
 import {
   assembleChatTurnMessages,
   BLOCK_PROTECT_HEAD_MESSAGES,
+  buildChunkSummaryPrompt,
   buildFrozenPrefixMessages,
   extractPlainMessageText,
   formatSummariesBlock,
+  MAX_SUMMARY_CHUNK_TOKENS,
   planBlockCompaction,
   rawEstimateTextTokens,
+  splitCompactionChunk,
 } from '@shared/dialogue/cacheContext'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { getErrorMessage, isAbortError } from '@shared/app/errors'
@@ -21,7 +24,12 @@ import {
   extractAssistantDisplayText,
   parsePerformance,
 } from '@shared/dialogue/protocol'
-import { SCREEN_FALLBACK_MARKER, SCREEN_FRAME_MARKER, SCREEN_SHEET_MARKER } from '@shared/presence/screen'
+import {
+  SCENE_RECALL_MARKER,
+  SCREEN_FALLBACK_MARKER,
+  SCREEN_FRAME_MARKER,
+  SCREEN_SHEET_MARKER,
+} from '@shared/presence/screen'
 import { buildDynamicContextBlock, buildSystemPrompt } from '@shared/role/prompt'
 import type { ChatMessage, LLMUsage, MessageContentPart, ToolCall } from '@shared/types'
 import { readConfig } from '../config/store'
@@ -31,6 +39,7 @@ import { callLLM, streamLLM } from '../llm/client'
 import { getMemoryBlock } from '../memory'
 import {
   commitCompression,
+  getMessageRowById,
   getRoleState,
   listLifeLogs,
   listSummaries,
@@ -46,6 +55,7 @@ import { executeTool, getToolDefinitions } from '../tools'
 import { cancelSpeech } from '../tts/client'
 import { recordRoleDialogueForMemory } from './roleMemoryExtractor'
 import { notifyUserActivityOnRole } from './roleRuntimePool'
+import { getWitnessTodayLine } from '../witness'
 
 const MAX_TOOL_ROUNDS = 5
 const TURN_DEADLINE_MS = 5 * 60_000
@@ -57,6 +67,20 @@ interface RoleSessionSlot {
 }
 
 const sessionSlots = new Map<string, RoleSessionSlot>()
+const tokenCalibrationByRole = new Map<string, number>()
+
+function hasImagePart(messages: readonly ChatMessage[]): boolean {
+  return messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'),
+  )
+}
+
+function updateTokenCalibration(roleId: string, promptTokens: number, rawEst: number): void {
+  if (promptTokens <= 0 || rawEst <= 0) return
+  const ratio = Math.min(2, Math.max(0.2, promptTokens / rawEst))
+  const prev = tokenCalibrationByRole.get(roleId)
+  tokenCalibrationByRole.set(roleId, prev === undefined ? ratio : prev * 0.7 + ratio * 0.3)
+}
 
 function getSlot(roleId: string): RoleSessionSlot {
   let slot = sessionSlots.get(roleId)
@@ -100,6 +124,15 @@ function formatCurrentEnvText(): string | undefined {
 function parseScreenMarker(
   resultContent: string,
 ): { text: string; dataUrl: string; prompt: string } | null {
+  const sceneIdx = resultContent.indexOf(SCENE_RECALL_MARKER)
+  if (sceneIdx !== -1) {
+    const prefix = resultContent.slice(0, sceneIdx).trim()
+    return {
+      text: prefix ? `${prefix}\n已找到当时保存的画面。` : '已找到当时保存的画面。',
+      dataUrl: resultContent.slice(sceneIdx + SCENE_RECALL_MARKER.length),
+      prompt: '[这是你当时看到并保存下来的画面，请据此回忆]',
+    }
+  }
   for (const [marker, label, prompt] of [
     [
       SCREEN_SHEET_MARKER,
@@ -137,6 +170,7 @@ async function maybeCompactHistoryInMain(
   systemTokens: number,
   isStale: () => boolean,
 ): Promise<{ summaryTexts: string[]; history: ChatMessage[] }> {
+  const calibration = tokenCalibrationByRole.get(roleId) ?? 1
   const summaryBlock = formatSummariesBlock(summaryTexts)
   const summaryTokens = summaryBlock ? rawEstimateTextTokens(summaryBlock) : 0
   const protectHead = summaryTexts.length === 0 ? Math.min(BLOCK_PROTECT_HEAD_MESSAGES, history.length) : 0
@@ -144,52 +178,70 @@ async function maybeCompactHistoryInMain(
   const plan = planBlockCompaction({
     history,
     turnBudget,
-    staticPrefixTokens: systemTokens + summaryTokens,
+    staticPrefixTokens: Math.ceil((systemTokens + summaryTokens) * calibration),
+    calibration,
     protectHead,
   })
   if (!plan) return { summaryTexts, history }
 
-  try {
-    const res = await callLLM({
-      slot: 'sub',
-      messages: plan.chunkSummaryPrompt,
-      overrides: { temperature: 0.3, maxTokens: 800 },
-    })
-    if (isStale() || !res.content.trim()) return { summaryTexts, history }
+  const pieces = splitCompactionChunk(plan.chunkToSummarize, MAX_SUMMARY_CHUNK_TOKENS, calibration)
+  const headMessages = history.slice(0, plan.fromIndex)
+  const tailMessages = history.slice(plan.toIndex)
+  const nextSummaries = [...summaryTexts]
+  let totalArchived = 0
+  let completedPieces = 0
 
-    const ids = plan.chunkToSummarize
-      .map((m) => m.dbId)
-      .filter((id): id is number => typeof id === 'number')
-    const fromId = ids[0]
-    const toId = ids[ids.length - 1]
-    if (typeof fromId !== 'number' || typeof toId !== 'number') return { summaryTexts, history }
-
-    const timestamps = plan.chunkToSummarize
-      .map((m) => m.ts)
-      .filter((t): t is number => typeof t === 'number')
-    const startTs = timestamps[0] ?? Date.now()
-    const endTs = timestamps[timestamps.length - 1] ?? startTs
-    const newSegment = res.content.trim()
-
-    const committed = commitCompression(roleId, fromId, toId, {
-      start_ts: startTs,
-      end_ts: endTs,
-      text: newSegment,
-      message_count: plan.chunkToSummarize.length,
-    })
-    if (committed.archived > 0) {
-      broadcastSessionEvent({
-        type: 'history_compacted',
-        roleId,
-        archivedCount: committed.archived,
+  for (const piece of pieces) {
+    try {
+      const res = await callLLM({
+        slot: 'sub',
+        messages: buildChunkSummaryPrompt(piece),
+        overrides: { temperature: 0.3, maxTokens: 800 },
       })
-      return {
-        summaryTexts: [...summaryTexts, newSegment],
-        history: plan.remainingHistory,
-      }
+      if (isStale() || !res.content.trim()) break
+
+      const ids = piece
+        .map((m) => m.dbId)
+        .filter((id): id is number => typeof id === 'number')
+      const fromId = ids[0]
+      const toId = ids[ids.length - 1]
+      if (typeof fromId !== 'number' || typeof toId !== 'number') break
+
+      const timestamps = piece
+        .map((m) => m.ts)
+        .filter((t): t is number => typeof t === 'number')
+      const startTs = timestamps[0] ?? Date.now()
+      const endTs = timestamps[timestamps.length - 1] ?? startTs
+      const newSegment = res.content.trim()
+
+      const committed = commitCompression(roleId, fromId, toId, {
+        start_ts: startTs,
+        end_ts: endTs,
+        text: newSegment,
+        message_count: piece.length,
+      })
+      if (committed.archived <= 0) break
+
+      totalArchived += committed.archived
+      nextSummaries.push(newSegment)
+      completedPieces++
+    } catch (err) {
+      logBus.warn('session', `主进程台阶式归档摘要失败 (${roleId}): ${getErrorMessage(err)}`)
+      break
     }
-  } catch (err) {
-    logBus.warn('session', `主进程台阶式归档摘要失败 (${roleId}): ${getErrorMessage(err)}`)
+  }
+
+  if (totalArchived > 0) {
+    broadcastSessionEvent({
+      type: 'history_compacted',
+      roleId,
+      archivedCount: totalArchived,
+    })
+    const unsummarized = pieces.slice(completedPieces).flat()
+    return {
+      summaryTexts: nextSummaries,
+      history: [...headMessages, ...unsummarized, ...tailMessages],
+    }
   }
   return { summaryTexts, history }
 }
@@ -248,9 +300,8 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
         clientId: userClientId,
       })
       const savedIds = saveChatMessages(roleId, [rawUserMsg])
-      const rows = listUnarchivedMessages(roleId)
       const matchedRow =
-        rows.find((r) => r.id === savedIds[0]) ?? rows[rows.length - 1]
+        typeof savedIds[0] === 'number' ? getMessageRowById(roleId, savedIds[0], 'direct') : null
       persistedUserMsg = matchedRow
         ? messageRowToChatMessage(roleId, matchedRow)
         : { ...rawUserMsg, dbId: savedIds[0] }
@@ -315,6 +366,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
     const recentLifeLogs = listLifeLogs(roleId, { limit: 4 })
     const dynamicContext = buildDynamicContextBlock({
       envText: formatCurrentEnvText(),
+      witnessToday: getWitnessTodayLine(roleId),
       selfState,
       stage: activeOutfitName ? { outfit: activeOutfitName } : null,
       recentLifeLogs,
@@ -402,6 +454,9 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
           },
           onUsage: (usage) => {
             roundUsage = usage
+            if (!hasImagePart(roundMessages) && usage.promptTokens > 0 && rawEst > 0) {
+              updateTokenCalibration(roleId, usage.promptTokens, rawEst)
+            }
             broadcastSessionEvent({
               type: 'usage',
               roleId,
@@ -542,8 +597,8 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
             clientId: assistantClientId,
           },
         ])
-        const rows = listUnarchivedMessages(roleId)
-        const row = rows.find((r) => r.id === savedIds[0]) ?? rows[rows.length - 1]
+        const row =
+          typeof savedIds[0] === 'number' ? getMessageRowById(roleId, savedIds[0], 'direct') : null
         persistedAssistantMsg = row
           ? messageRowToChatMessage(roleId, row)
           : {

@@ -86,9 +86,11 @@ export function buildDynamicContextBlock(input: {
   recentLifeLogs?: readonly LifeLogEntry[] | null
   memoryBlock?: string
   envText?: string
+  witnessToday?: string
 }): string {
   const parts: string[] = []
   if (input.envText?.trim()) parts.push(input.envText.trim())
+  if (input.witnessToday?.trim()) parts.push(input.witnessToday.trim())
   const stateBlock = formatSelfStateBlock(input.selfState)
   if (stateBlock) parts.push(stateBlock)
   const stageBlock = formatStageBlock(input.stage)

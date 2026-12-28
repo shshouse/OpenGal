@@ -35,7 +35,7 @@ export function SettingsCenter({
   return (
     <div className="flex h-full min-w-0 flex-col bg-background">
       <MainHeader reserveWindowControls={reserveWindowControls}>
-        <h1 className="truncate text-[15px] font-semibold">
+        <h1 className="truncate text-sm font-semibold tracking-tight">
           设置 <span className="font-normal text-muted-foreground">/ {sectionLabel}</span>
         </h1>
       </MainHeader>

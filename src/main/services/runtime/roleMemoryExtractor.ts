@@ -15,6 +15,7 @@ interface RoleBuffer {
   userTurnCount: number
   idleTimer: ReturnType<typeof setTimeout> | null
   busy: boolean
+  pendingFlush: boolean
 }
 
 const MAX_BUFFER_ENTRIES = 500
@@ -23,10 +24,27 @@ const roleBuffers = new Map<string, RoleBuffer>()
 function getOrCreateBuffer(roleId: string): RoleBuffer {
   let buf = roleBuffers.get(roleId)
   if (!buf) {
-    buf = { entries: [], userTurnCount: 0, idleTimer: null, busy: false }
+    buf = { entries: [], userTurnCount: 0, idleTimer: null, busy: false, pendingFlush: false }
     roleBuffers.set(roleId, buf)
   }
   return buf
+}
+
+function getMemoryTuning(): { batchTurns: number; idleMs: number } {
+  const tuning = readConfig().memory
+  return {
+    batchTurns: Math.max(2, tuning?.batchTurns ?? 8),
+    idleMs: Math.max(30_000, (tuning?.idleMinutes ?? 5) * 60_000),
+  }
+}
+
+function armIdleTimer(roleId: string, buf: RoleBuffer): void {
+  if (buf.idleTimer) clearTimeout(buf.idleTimer)
+  const { idleMs } = getMemoryTuning()
+  buf.idleTimer = setTimeout(() => {
+    buf.idleTimer = null
+    void flushRoleMemoryExtraction(roleId)
+  }, idleMs)
 }
 
 async function buildSlotHint(roleId: string): Promise<string> {
@@ -50,7 +68,11 @@ async function buildSlotHint(roleId: string): Promise<string> {
 
 export async function flushRoleMemoryExtraction(roleId: string): Promise<void> {
   const buf = roleBuffers.get(roleId)
-  if (!buf || buf.busy || buf.entries.length === 0) return
+  if (!buf || buf.entries.length === 0) return
+  if (buf.busy) {
+    buf.pendingFlush = true
+    return
+  }
   if (buf.idleTimer) {
     clearTimeout(buf.idleTimer)
     buf.idleTimer = null
@@ -67,6 +89,7 @@ export async function flushRoleMemoryExtraction(roleId: string): Promise<void> {
   const batch = buf.entries.splice(0, buf.entries.length)
   buf.userTurnCount = 0
   buf.busy = true
+  let failed = false
 
   try {
     const system = MEMORY_EXTRACTION_SYSTEM_PROMPT + (await buildSlotHint(roleId))
@@ -93,11 +116,22 @@ export async function flushRoleMemoryExtraction(roleId: string): Promise<void> {
     }
     await advanceCursor(roleId, toTs)
   } catch (err) {
+    failed = true
     // 提取失败时把本批放回头部等待下次重试，避免开关窗口或短暂断网丢失对话记忆
     buf.entries = [...batch, ...buf.entries].slice(-MAX_BUFFER_ENTRIES)
     logBus.warn('memory', `主进程记忆提取失败 (${roleId}): ${getErrorMessage(err)}`)
   } finally {
     buf.busy = false
+    const hadPending = buf.pendingFlush
+    buf.pendingFlush = false
+    if (hadPending || buf.entries.length > 0) {
+      const { batchTurns } = getMemoryTuning()
+      if (!failed && buf.userTurnCount >= batchTurns) {
+        void flushRoleMemoryExtraction(roleId)
+      } else if (buf.entries.length > 0) {
+        armIdleTimer(roleId, buf)
+      }
+    }
   }
 }
 
@@ -120,19 +154,13 @@ export function recordRoleDialogueForMemory(
     buf.entries.splice(0, buf.entries.length - MAX_BUFFER_ENTRIES)
   }
 
-  const tuning = readConfig().memory
-  const batchTurns = Math.max(2, tuning?.batchTurns ?? 8)
-  const idleMs = Math.max(30_000, (tuning?.idleMinutes ?? 5) * 60_000)
-
+  const { batchTurns } = getMemoryTuning()
   if (buf.idleTimer) clearTimeout(buf.idleTimer)
   if (buf.userTurnCount >= batchTurns) {
     void flushRoleMemoryExtraction(roleId)
     return
   }
-  buf.idleTimer = setTimeout(() => {
-    buf.idleTimer = null
-    void flushRoleMemoryExtraction(roleId)
-  }, idleMs)
+  armIdleTimer(roleId, buf)
 }
 
 export async function replayPendingRoleMemories(roleId: string): Promise<void> {

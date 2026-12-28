@@ -21,15 +21,18 @@ interface Props {
 
 function formatVoiceDuration(ms?: number): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return ''
-  return `${Math.max(1, Math.round(ms / 1000))}″`
+  return `${Math.max(1, Math.round(ms / 1000))}s`
 }
 
-function HoverTime({ ts }: { ts?: number }): React.JSX.Element | null {
+function HoverTime({ ts, alwaysVisible = false }: { ts?: number; alwaysVisible?: boolean }): React.JSX.Element | null {
   if (typeof ts !== 'number') return null
   return (
     <span
       title={formatDivider(ts)}
-      className="shrink-0 text-xs tabular-nums text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+      className={cn(
+        'shrink-0 font-mono text-[11px] tabular-nums text-faint transition-opacity',
+        !alwaysVisible && 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
+      )}
     >
       {formatClock(ts)}
     </span>
@@ -71,8 +74,10 @@ function VoiceButton({
       }
       title={message?.voiceUrl ? '播放语音' : '生成并播放语音'}
       className={cn(
-        '-ml-1.5 inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs transition-colors',
-        playing ? 'bg-accent text-foreground' : 'text-faint hover:bg-accent hover:text-foreground',
+        'inline-flex h-6 items-center gap-1.5 rounded-md border px-2 font-mono text-[11px] transition-colors',
+        playing
+          ? 'border-foreground/40 bg-accent text-foreground'
+          : 'border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground',
       )}
     >
       {synthesizing ? (
@@ -80,7 +85,7 @@ function VoiceButton({
       ) : playing ? (
         <Square className="size-2.5 fill-current" />
       ) : (
-        <Play className="size-3 fill-current" />
+        <Play className="size-2.5 fill-current" />
       )}
       <span className="tabular-nums">{synthesizing ? '生成中' : playing ? '停止' : durationLabel || '语音'}</span>
     </button>
@@ -120,20 +125,33 @@ function MessageRow({
   const canPlayVoice = !isUser && !pending && Boolean(roleId) && Boolean(text.trim())
   const ts = typeof message?.ts === 'number' ? message.ts : undefined
 
-  const bubble = (
+  const card = (
     <div
       className={cn(
-        'max-w-full rounded-[18px] px-4 py-2.5',
-        showAvatar ? 'text-[15px] leading-[1.65]' : 'text-sm leading-relaxed',
-        isUser ? 'bubble-self' : 'bg-secondary',
-        !continued && (isUser ? 'rounded-tr-md' : 'rounded-tl-md'),
+        'max-w-full rounded-lg border px-3.5 py-2.5 shadow-surface',
+        showAvatar ? 'text-[14px] leading-[1.68]' : 'text-[13px] leading-relaxed',
+        isUser
+          ? 'border-foreground/20 bg-secondary text-foreground'
+          : 'border-border bg-card text-foreground',
       )}
     >
-      {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
+      {text ? (
+        <p className="whitespace-pre-wrap break-words">
+          {text}
+          {pending ? (
+            <span className="ml-1 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse bg-foreground/75" aria-hidden />
+          ) : null}
+        </p>
+      ) : null}
       {images.length > 0 ? (
         <div className={cn('flex flex-wrap gap-1.5', text && 'mt-2')}>
           {images.map((url, index) => (
-            <img key={index} src={url} alt="附件图片" className="max-h-44 max-w-full rounded-lg object-cover" />
+            <img
+              key={index}
+              src={url}
+              alt="附件图片"
+              className="max-h-44 max-w-full rounded-md border border-border object-cover"
+            />
           ))}
         </div>
       ) : null}
@@ -145,38 +163,44 @@ function MessageRow({
       className={cn(
         'group flex items-start gap-3',
         isUser && 'justify-end',
-        afterDivider ? 'mt-0' : continued ? 'mt-1' : 'mt-4',
+        afterDivider ? 'mt-0' : continued ? 'mt-1.5' : 'mt-5',
       )}
     >
       {!isUser && showAvatar ? (
         continued ? (
-          <span className="w-8 shrink-0" aria-hidden />
+          <span className="w-7 shrink-0" aria-hidden />
         ) : (
           <RoleAvatar
             src={avatarUrl}
             region={avatarRegion}
             label={roleLabel}
-            className="size-8 bg-secondary text-[13px] font-medium text-foreground"
+            className="mt-0.5 size-7 text-xs font-medium text-foreground"
           />
         )
       ) : null}
 
       {isUser ? (
-        <div className="flex min-w-0 max-w-[min(78%,40rem)] items-end gap-2">
-          <span className="pb-2.5">
+        <div className="flex min-w-0 max-w-[min(78%,38rem)] items-end gap-2.5">
+          <span className="pb-2">
             <HoverTime ts={ts} />
           </span>
-          {bubble}
+          {card}
         </div>
       ) : (
-        <div className="flex min-w-0 max-w-[min(78%,40rem)] flex-col items-start">
-          {bubble}
-          {canPlayVoice || voiceError || ts !== undefined ? (
-            <div className="mt-1 flex h-6 items-center gap-2 pl-1">
+        <div className="flex min-w-0 max-w-[min(82%,40rem)] flex-col items-start">
+          {!continued && showAvatar ? (
+            <div className="mb-1 flex items-baseline gap-2 pl-0.5">
+              <span className="text-xs font-medium text-foreground/90">{roleLabel}</span>
+              <HoverTime ts={ts} alwaysVisible />
+            </div>
+          ) : null}
+          {card}
+          {canPlayVoice || voiceError || (continued && ts !== undefined) ? (
+            <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-2">
               {canPlayVoice && roleId ? (
                 <VoiceButton bubbleKey={bubbleKey} roleId={roleId} message={message} text={text} />
               ) : null}
-              <HoverTime ts={ts} />
+              {continued || !showAvatar ? <HoverTime ts={ts} /> : null}
               {voiceError ? <span className="text-xs text-destructive">{voiceError}</span> : null}
             </div>
           ) : null}
@@ -287,12 +311,24 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, showAvatar = tr
 
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-        <div className="mx-auto flex w-full max-w-3xl flex-col">
+      <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col">
           {empty ? (
-            <div className="flex flex-col items-center justify-center gap-1.5 py-20 text-center">
-              <p className="text-sm">还没有消息</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">说第一句话，开始和{roleLabel}聊天。</p>
+            <div className="flex flex-col items-center justify-center py-24">
+              <div className="geist-surface flex max-w-sm flex-col items-center gap-2.5 px-7 py-7 text-center">
+                {showAvatar ? (
+                  <RoleAvatar
+                    src={avatarUrl}
+                    region={avatarRegion}
+                    label={roleLabel}
+                    className="size-10 text-sm font-medium text-foreground"
+                  />
+                ) : null}
+                <p className="text-sm font-medium text-foreground">与 {roleLabel} 开始对话</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  在下方输入栏发送第一句话，或开启语音直接呼唤她。
+                </p>
+              </div>
             </div>
           ) : (
             rows.map((row, index) => {
@@ -300,7 +336,11 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, showAvatar = tr
               return (
                 <React.Fragment key={row.key}>
                   {slot.divider ? (
-                    <div className="py-4 text-center text-xs tabular-nums text-faint">{slot.divider}</div>
+                    <div className="flex items-center gap-3 py-5">
+                      <span className="h-px flex-1 bg-border/75" aria-hidden />
+                      <span className="font-mono text-[11px] tabular-nums text-faint">{slot.divider}</span>
+                      <span className="h-px flex-1 bg-border/75" aria-hidden />
+                    </div>
                   ) : null}
                   <MessageRow
                     bubbleKey={row.key}
@@ -344,7 +384,7 @@ export function ChatThread({ roleLabel, avatarUrl, avatarRegion, showAvatar = tr
         <button
           type="button"
           onClick={jumpToLatest}
-          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-popover px-3.5 text-xs text-muted-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08] transition-colors hover:bg-accent hover:text-foreground"
+          className="geist-float absolute bottom-3 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 font-mono text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <ArrowDown className="size-3" />
           回到最新

@@ -306,17 +306,22 @@ export function markCursorInitialized(roleId: string): void {
 
 export function bootstrapCursor(roleId: string, lookback: number): number {
   const found = openRoleDb(roleId).port.query<{ ts: number }>(
-    'SELECT ts FROM messages ORDER BY ts DESC LIMIT 1 OFFSET ?',
+    "SELECT ts FROM messages WHERE room_id = 'direct' ORDER BY ts DESC LIMIT 1 OFFSET ?",
     [Math.max(0, lookback)],
   )
   return found[0] ? Number(found[0].ts) : 0
 }
 
-export function listMessageIdsInRange(roleId: string, fromTs: number, toTs: number): number[] {
+export function listMessageIdsInRange(
+  roleId: string,
+  fromTs: number,
+  toTs: number,
+  roomId = 'direct',
+): number[] {
   return openRoleDb(roleId)
     .port.query<{ id: number }>(
-      'SELECT id FROM messages WHERE ts >= ? AND ts <= ? ORDER BY ts, id',
-      [fromTs, toTs],
+      'SELECT id FROM messages WHERE room_id = ? AND ts >= ? AND ts <= ? ORDER BY ts, id',
+      [roomId, fromTs, toTs],
     )
     .map((row) => Number(row.id))
 }
@@ -324,7 +329,7 @@ export function listMessageIdsInRange(roleId: string, fromTs: number, toTs: numb
 export function listMessagesAfter(roleId: string, afterTs: number, limit: number): MessageRow[] {
   return openRoleDb(roleId)
     .port.query<{ id: number; role: string; content: string; ts: number; archived: number; kind?: string }>(
-      'SELECT id, role, content, ts, archived, kind FROM messages WHERE ts > ? ORDER BY ts, id LIMIT ?',
+      "SELECT id, role, content, ts, archived, kind FROM messages WHERE room_id = 'direct' AND ts > ? ORDER BY ts, id LIMIT ?",
       [afterTs, Math.max(1, limit)],
     )
     .map((row) => toMessageRow(roleId, row))

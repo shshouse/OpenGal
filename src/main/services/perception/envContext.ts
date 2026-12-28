@@ -9,12 +9,13 @@ const AWAY_THRESHOLD_SEC = 600
 const JUST_RETURNED_MS = 120_000
 
 let away = false
+let screenLocked = false
 let awaySince = 0
 let lastAwayMinutes = 0
 let justReturnedUntil = 0
 let started = false
 
-interface ForegroundInfo {
+export interface ForegroundInfo {
   app: string
   title: string
   fullscreen: boolean
@@ -84,11 +85,26 @@ function poll(): void {
   }
 }
 
+export function isScreenLocked(): boolean {
+  return screenLocked
+}
+
+export function sampleForegroundNow(): ForegroundInfo | null {
+  sampleForeground()
+  return lastForeground ? { ...lastForeground } : null
+}
+
 export function startEnvMonitor(): void {
   if (started) return
   started = true
-  powerMonitor.on('lock-screen', markAway)
-  powerMonitor.on('unlock-screen', markReturn)
+  powerMonitor.on('lock-screen', () => {
+    screenLocked = true
+    markAway()
+  })
+  powerMonitor.on('unlock-screen', () => {
+    screenLocked = false
+    markReturn()
+  })
   powerMonitor.on('resume', markReturn)
   sampleForeground()
   setInterval(() => {

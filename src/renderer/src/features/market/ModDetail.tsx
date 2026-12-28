@@ -57,7 +57,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
           </Button>
         ) : null}
 
-        <div className="flex items-center justify-center overflow-hidden rounded-xl bg-sidebar">
+        <div className="geist-grid-bg flex items-center justify-center overflow-hidden rounded-lg border border-border bg-sidebar">
           {images[active] && !mainError ? (
             <img
               src={images[active]}
@@ -114,7 +114,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
           ))}
         </div>
 
-        <div className="rounded-xl bg-card p-6">
+        <div className="geist-surface p-6">
           {tab === 'desc' ? (
             mod.description ? (
               <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
@@ -159,7 +159,7 @@ export function ModDetail({ mod, hideBack = false, onGet, onBack }: ModDetailPro
       </div>
 
       <aside className="w-80 shrink-0">
-        <div className="space-y-5 rounded-xl bg-card p-5">
+        <div className="geist-surface space-y-5 p-5">
           <h2 className="text-xl font-bold leading-snug">{mod.title}</h2>
 
           <span className="inline-block rounded-md bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground">

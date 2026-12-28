@@ -166,7 +166,12 @@ export async function applyCandidates(
     ? {
         fromTs: payload.evidence.fromTs,
         toTs: payload.evidence.toTs,
-        messageIds: listMessageIdsInRange(roleId, payload.evidence.fromTs, payload.evidence.toTs),
+        messageIds: listMessageIdsInRange(
+          roleId,
+          payload.evidence.fromTs,
+          payload.evidence.toTs,
+          payload.evidence.roomId ?? 'direct',
+        ),
         reinforce: 0,
         negate: 0,
       }

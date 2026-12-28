@@ -81,7 +81,9 @@ describe('微信三栏布局导航元数据与渲染契约', () => {
     expect(html).toContain('aria-label="桌面陪伴"')
     expect(html).toContain('aria-label="运行日志"')
     expect(html).toContain('aria-label="设置"')
+    expect(html).toContain('border-r')
     expect(html).not.toContain('aria-label="创建角色"')
+    expect(html).not.toContain('切换浅色主题')
   })
 
   it('七种视图下左二二级栏均稳定渲染对应菜单或列表', () => {

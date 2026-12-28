@@ -18,7 +18,7 @@ export function MainHeader({
   return (
     <header
       className={cn(
-        'flex h-12 shrink-0 select-none items-center justify-between gap-3 border-b border-border/60 pl-4',
+        'flex h-12 shrink-0 select-none items-center justify-between gap-3 border-b border-border bg-background pl-4',
         reserveWindowControls ? 'pr-36' : 'pr-4',
         className,
       )}

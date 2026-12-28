@@ -10,7 +10,7 @@ import { useRoleStore } from '@/features/role/roleStore'
 interface Segment {
   label: string
   tokens: number
-  color: string
+  swatchClass: string
 }
 
 interface UsageData {
@@ -48,9 +48,9 @@ async function buildUsage(): Promise<UsageData | null> {
   const hasReuse = typeof lastPromptTokens === 'number' && lastPromptTokens > 0 && typeof lastCachedTokens === 'number'
   return {
     segments: [
-      { label: '系统提示词', tokens: systemTokens, color: '#a78bfa' },
-      { label: '记忆', tokens: memoryTokens, color: '#22d3ee' },
-      { label: '对话历史', tokens: historyTokens, color: '#fbbf24' },
+      { label: '系统提示词', tokens: systemTokens, swatchClass: 'bg-foreground' },
+      { label: '记忆', tokens: memoryTokens, swatchClass: 'bg-muted-foreground' },
+      { label: '对话历史', tokens: historyTokens, swatchClass: 'bg-faint' },
     ],
     total: totalTokens,
     max: maxTokens,
@@ -100,14 +100,15 @@ export function ContextUsagePanel(): React.JSX.Element | null {
     <div className="space-y-2 px-2.5 py-2 text-xs">
       <div className="flex items-baseline justify-between">
         <span className="text-muted-foreground">上下文占用</span>
-        <span className="tabular-nums">{formatPercent(total, max)}</span>
+        <span className="font-mono tabular-nums text-foreground">{formatPercent(total, max)}</span>
       </div>
-      <div className="flex h-1.5 overflow-hidden rounded-full bg-accent">
+      <div className="flex h-1.5 overflow-hidden rounded-full border border-border bg-secondary">
         {segments.map((seg) =>
           seg.tokens > 0 && max > 0 ? (
             <span
               key={seg.label}
-              style={{ width: `${Math.max(1.5, (seg.tokens / max) * 100)}%`, backgroundColor: seg.color }}
+              className={seg.swatchClass}
+              style={{ width: `${Math.max(1.5, (seg.tokens / max) * 100)}%` }}
             />
           ) : null,
         )}
@@ -116,21 +117,21 @@ export function ContextUsagePanel(): React.JSX.Element | null {
         {segments.map((seg) => (
           <div key={seg.label} className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-1.5 rounded-full" style={{ backgroundColor: seg.color }} />
+              <span className={`size-1.5 rounded-full ${seg.swatchClass}`} />
               {seg.label}
             </span>
-            <span className="tabular-nums text-muted-foreground">{formatTokens(seg.tokens)}</span>
+            <span className="font-mono tabular-nums text-muted-foreground">{formatTokens(seg.tokens)}</span>
           </div>
         ))}
       </div>
-      <div className="flex justify-between text-faint">
+      <div className="flex justify-between font-mono text-[11px] text-faint">
         <span>总计</span>
         <span className="tabular-nums">
           {formatTokens(total)} / {formatTokens(max)}
         </span>
       </div>
       {data.reusePercent !== undefined && data.reusedTokens !== undefined && data.promptTokens !== undefined ? (
-        <div className="flex justify-between text-emerald-400">
+        <div className="flex justify-between font-mono text-[11px] text-online">
           <span>上轮前缀复用</span>
           <span className="tabular-nums">{data.reusePercent}%</span>
         </div>

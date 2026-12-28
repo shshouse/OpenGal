@@ -279,18 +279,18 @@ export function LogsPanel({
         </header>
       ) : (
         <MainHeader reserveWindowControls={reserveWindowControls} actions={headerActions}>
-          <h1 className="text-[15px] font-semibold">运行日志</h1>
-          <span className="text-xs tabular-nums text-muted-foreground">
+          <h1 className="text-sm font-semibold tracking-tight">运行日志</h1>
+          <span className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
             {flash ??
               (filtered.length !== entries.length
-                ? `命中 ${filtered.length} / 共 ${entries.length}`
+                ? `${filtered.length} / ${entries.length}`
                 : `${entries.length} 条`)}
           </span>
           {errorCount > 0 && !flash ? (
             <button
               type="button"
               onClick={onlyErrorLevel}
-              className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs text-red-400 transition-colors hover:bg-red-500/25"
+              className="rounded-full border border-destructive/35 bg-destructive/10 px-2.5 py-0.5 font-mono text-[11px] text-destructive transition-colors hover:bg-destructive/20"
               title="只看错误"
             >
               {errorCount} 个错误
@@ -382,34 +382,36 @@ export function LogsPanel({
           className="h-full overflow-y-auto font-mono text-xs"
         >
           {filtered.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-              <div className="flex size-11 items-center justify-center rounded-xl bg-secondary">
+            <div className="flex h-full flex-col items-center justify-center px-6">
+              <div className="geist-surface flex max-w-[440px] flex-col items-center gap-3.5 px-7 py-8 text-center font-sans">
+                <div className="flex size-10 items-center justify-center rounded-md border border-border bg-secondary">
+                  {emptyAll ? (
+                    <ScrollText className="size-4 text-muted-foreground" />
+                  ) : (
+                    <Search className="size-4 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium text-foreground">
+                    {emptyAll ? '还没有日志' : '没有匹配的日志'}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {emptyAll
+                      ? '模型调用、语音合成、语音识别、记忆检索等模块的运行记录会实时出现在这里。'
+                      : '试试放宽级别筛选，或清空搜索关键词。'}
+                  </p>
+                </div>
                 {emptyAll ? (
-                  <ScrollText className="size-5 text-muted-foreground" />
+                  <Button size="sm" variant="outline" onClick={() => void handleReveal()}>
+                    <FolderOpen className="size-3.5" />
+                    打开日志目录
+                  </Button>
                 ) : (
-                  <Search className="size-5 text-muted-foreground" />
+                  <Button size="sm" variant="outline" onClick={resetFilters}>
+                    清除筛选
+                  </Button>
                 )}
               </div>
-              <div className="max-w-[440px] space-y-1.5 font-sans">
-                <p className="text-sm font-medium text-foreground/85">
-                  {emptyAll ? '还没有日志' : '没有匹配的日志'}
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {emptyAll
-                    ? '模型调用、语音合成、语音识别、记忆检索等模块的运行记录会实时出现在这里。'
-                    : '试试放宽级别筛选，或清空搜索关键词。'}
-                </p>
-              </div>
-              {emptyAll ? (
-                <Button size="sm" variant="outline" onClick={() => void handleReveal()}>
-                  <FolderOpen className="size-3.5" />
-                  打开日志目录
-                </Button>
-              ) : (
-                <Button size="sm" variant="outline" onClick={resetFilters}>
-                  清除筛选
-                </Button>
-              )}
             </div>
           ) : (
             <div className="py-1">
@@ -446,7 +448,7 @@ export function LogsPanel({
           <button
             type="button"
             onClick={jumpToLatest}
-            className="absolute bottom-4 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-popover px-3.5 text-xs text-foreground shadow-lg shadow-black/50 ring-1 ring-white/[0.08] transition-colors hover:bg-accent"
+            className="geist-float absolute bottom-4 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 font-mono text-xs text-foreground transition-colors hover:bg-accent"
           >
             <ArrowUp className="size-3" />
             {unseen > 0 ? `回到最新 · ${unseen} 条新日志` : '回到最新'}
@@ -524,7 +526,7 @@ const LogRow = React.memo(function LogRow({ entry, query, compact = false, expan
         </div>
         {hasDetails ? (
           expanded ? (
-            <pre className="mb-1 mt-1 whitespace-pre-wrap break-all rounded-lg bg-card px-2.5 py-2 text-xs leading-[16px] text-muted-foreground">
+            <pre className="mb-1 mt-1 whitespace-pre-wrap break-all rounded-md border border-border bg-card px-2.5 py-2 text-xs leading-[16px] text-muted-foreground">
               {highlight(entry.details ?? '', query)}
             </pre>
           ) : (
@@ -564,7 +566,7 @@ function highlight(text: string, query: string): React.ReactNode {
   hits.forEach((at, i) => {
     if (at > cursor) parts.push(text.slice(cursor, at))
     parts.push(
-      <mark key={i} className="rounded-sm bg-amber-400/25 px-0.5 text-amber-200">
+      <mark key={i} className="rounded-sm bg-foreground/20 px-0.5 text-foreground">
         {text.slice(at, at + needle.length)}
       </mark>
     )

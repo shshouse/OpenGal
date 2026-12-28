@@ -275,7 +275,7 @@ export function LayeredSpriteCalibrator({
   const patchRenderH = currentPatch?.height ?? measuredPatch?.h ?? baseSize.h
 
   return (
-    <div className="space-y-4 rounded-xl bg-card p-4">
+    <div className="geist-surface space-y-4 p-4">
       <div className="space-y-1">
         <div className="text-xs font-medium">差分叠层立绘校准（基底立绘 + 表情贴片）</div>
         <p className="text-xs text-muted-foreground">
@@ -383,7 +383,7 @@ export function LayeredSpriteCalibrator({
             </div>
           </div>
 
-          <div className="space-y-2.5 rounded-xl bg-background/70 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-border bg-background p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium">
                 当前贴片：{activeSlot.startsWith('emo:') ? activeSlot.slice(4) : activeSlot}
@@ -523,7 +523,7 @@ export function LayeredSpriteCalibrator({
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-center rounded-xl bg-background/70 p-2.5">
+        <div className="geist-grid-bg flex flex-col items-center justify-center rounded-lg border border-border bg-background p-2.5">
           {baseUrl ? (
             <>
               <img

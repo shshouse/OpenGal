@@ -58,25 +58,25 @@ export function StageDrawer({
   return (
     <aside
       data-role-stage
-      className="flex h-full w-[296px] shrink-0 flex-col bg-sidebar lg:w-[344px]"
+      className="flex h-full w-[296px] shrink-0 flex-col border-l border-border bg-sidebar lg:w-[340px]"
     >
-      <div className="flex h-12 shrink-0 select-none items-center gap-2 border-b border-border/60 pl-3 pr-36">
+      <div className="flex h-12 shrink-0 select-none items-center gap-2 border-b border-border pl-3 pr-36">
         <button
           type="button"
           onClick={onClose}
           title="收起角色立绘"
           aria-label="收起角色立绘"
           style={NO_DRAG}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <PanelRightClose className="size-4" />
         </button>
         <div className="flex h-full min-w-0 flex-1 items-center" style={DRAG}>
-          <span className="truncate text-[13px] font-medium text-muted-foreground">角色立绘</span>
+          <span className="truncate font-mono text-xs font-medium text-muted-foreground">角色立绘</span>
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="geist-grid-bg relative min-h-0 flex-1 overflow-hidden">
         {activeCard || previewPortraitUrl ? (
           <RoleStageCanvas
             role={activeCard}
@@ -92,17 +92,17 @@ export function StageDrawer({
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-xs text-muted-foreground">
-            <p>创建角色后，她会站在这里</p>
+            <p>创建角色后，她会出现在这里</p>
           </div>
         )}
       </div>
 
       {activeCard ? (
-        <div className="flex shrink-0 flex-col gap-2.5 border-t border-border/50 bg-sidebar/90 px-4 py-3.5">
+        <div className="flex shrink-0 flex-col gap-2.5 border-t border-border bg-background px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{activeLabel}</p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <p className="truncate text-[13px] font-semibold">{activeLabel}</p>
+              <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
                 <span className={cn('size-1.5 shrink-0 rounded-full', activeRunning ? 'bg-online' : 'bg-faint')} />
                 <span className="truncate">{statusText}</span>
               </p>
@@ -113,19 +113,19 @@ export function StageDrawer({
 
               <Button
                 type="button"
-                variant={activeRunning ? 'secondary' : 'default'}
+                variant={activeRunning ? 'outline' : 'default'}
                 size="sm"
                 onClick={() => onToggleRunning(activeCard.id)}
                 className="h-7 px-2.5 text-xs"
               >
-                {activeRunning ? <Moon className="size-3.5" /> : <Play className="size-3.5 fill-current" />}
+                {activeRunning ? <Moon className="size-3" /> : <Play className="size-3 fill-current" />}
                 {activeRunning ? '休息' : '唤醒'}
               </Button>
             </div>
           </div>
 
           {activeRunning && activeMode === 'life' ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2 text-xs">
+            <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-secondary px-2.5 py-1.5 text-xs">
               <span className="truncate text-muted-foreground">
                 {lifePaused ? '自主循环已暂停' : '自主循环运行中'}
               </span>
@@ -146,7 +146,7 @@ export function StageDrawer({
               <NativeSelect
                 value={activeCard.activeOutfitId ?? activeCard.performance.defaultOutfit ?? ''}
                 onChange={(e) => onSetOutfit(activeCard.id, e.target.value)}
-                className="h-8 text-xs"
+                className="h-7 text-xs"
               >
                 {activeCard.outfitEntries.map((o) => (
                   <option key={o.id} value={o.id}>

@@ -196,7 +196,7 @@ export const memoryCandidateStorySchema = z
 export const memoryApplyPayloadSchema = z.object({
   facts: z.array(memoryCandidateFactSchema),
   stories: z.array(memoryCandidateStorySchema),
-  evidence: z.object({ fromTs: z.number(), toTs: z.number() }).optional(),
+  evidence: z.object({ fromTs: z.number(), toTs: z.number(), roomId: z.string().optional() }).optional(),
 })
 
 export const summarySchema = z.object({
@@ -235,6 +235,7 @@ export const configPatchSchema = z
     gameMode: z.record(z.string(), z.unknown()).optional(),
     startup: z.record(z.string(), z.unknown()).optional(),
     screen: z.record(z.string(), z.unknown()).optional(),
+    witness: z.record(z.string(), z.unknown()).optional(),
   })
   .strict()
 
@@ -250,6 +251,7 @@ export const llmRequestSchema = z.object({
       maxTokens: z.number().optional(),
       contextWindow: z.number().optional(),
       multimodal: z.boolean().optional(),
+      visionCheckedFor: z.string().optional(),
     })
     .passthrough()
     .optional(),

@@ -306,7 +306,7 @@ export function ASRSettings({ config, onSave }: ASRSettingsProps) {
         识别完成后自动发送
       </label>
 
-      <div className="space-y-3 rounded-xl bg-card p-4">
+      <div className="geist-surface space-y-3 p-4">
         <label className="flex items-center gap-2 text-xs font-medium">
           <span className="relative inline-flex">
             <Checkbox

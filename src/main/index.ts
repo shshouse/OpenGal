@@ -2,8 +2,10 @@ import { app, type Tray } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
+import { resolveStartupWindows } from '@shared/ui/uiState'
 import { createWindowManager, type WindowManager } from './windows/windowManager'
 import { registerIpc } from './ipc/registerIpc'
+import { getUIState } from './services/config/uiState'
 import {
   registerModProtocolHandler,
   registerModProtocolSchemes
@@ -17,6 +19,7 @@ import { initUpdater } from './services/infra/updater'
 import { listOwnedRoleCards } from './services/role/cardLoader'
 import { shutdownAllRoleMemoryExtractors } from './services/runtime/roleMemoryExtractor'
 import { initRoleRuntimePool, shutdownRoleRuntimePool } from './services/runtime/roleRuntimePool'
+import { shutdownWitnessService } from './services/witness'
 
 registerModProtocolSchemes()
 registerTTSServerCleanup()
@@ -73,12 +76,9 @@ app.whenReady().then(() => {
       windows.createMainWindow()
       return
     }
-    const ownedRoles = listOwnedRoleCards()
-    if (ownedRoles.length > 0) {
-      windows.openMateWindow()
-    } else {
-      windows.createMainWindow()
-    }
+    const targets = resolveStartupWindows(listOwnedRoleCards().length > 0, getUIState())
+    if (targets.main) windows.createMainWindow()
+    if (targets.mate) windows.openMateWindow()
   })
 
   app.on('activate', () => {
@@ -100,6 +100,7 @@ app.on('before-quit', () => {
   tray?.destroy()
   tray = null
   shutdownAllRoleMemoryExtractors()
+  shutdownWitnessService()
   shutdownRoleRuntimePool()
   shutdownPlugins()
   flushMemoryDb()

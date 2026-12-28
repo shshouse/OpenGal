@@ -5,6 +5,8 @@ export const SCREEN_FRAME_MARKER = 'OPENGAL_SCREENSHOT:'
 export const SCREEN_SHEET_MARKER = 'OPENGAL_SCREEN_SHEET:'
 /** 想要回放却只拍到此刻一帧时用：模型据此知道不能描述这段时间发生过什么 */
 export const SCREEN_FALLBACK_MARKER = 'OPENGAL_SCREEN_FALLBACK:'
+/** 召回历史见证画面时附带此标记，主会话将其作为历史记忆画面注入 */
+export const SCENE_RECALL_MARKER = 'OPENGAL_SCENE_RECALL:'
 
 export const SCAN_W = 64
 export const SCAN_H = 36
