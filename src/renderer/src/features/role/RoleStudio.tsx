@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
-import type { RoleCardEntry } from '@shared/types'
+import type { AppConfig, RoleCardEntry } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { MainHeader } from '@/shell/MainHeader'
 import { ROLE_STUDIO_SECTIONS } from '@/shell/sections'
@@ -17,6 +17,7 @@ import { RoleTransferPanel } from './RoleTransferPanel'
 
 interface Props {
   role: RoleCardEntry | null
+  config?: AppConfig | null
   tab: string
   stageOpen: boolean
   reserveWindowControls: boolean
@@ -26,12 +27,14 @@ interface Props {
   onOpenDisplaySettings: () => void
   onOpenTtsSettings: () => void
   onOpenModelSettings: () => void
+  onOpenPermissionsSettings?: (roleId: string) => void
   avatarSrc?: string | null
   onRequestAvatarSrc?: () => void
 }
 
 export function RoleStudio({
   role,
+  config,
   tab,
   stageOpen,
   reserveWindowControls,
@@ -41,6 +44,7 @@ export function RoleStudio({
   onOpenDisplaySettings,
   onOpenTtsSettings,
   onOpenModelSettings,
+  onOpenPermissionsSettings,
   avatarSrc,
   onRequestAvatarSrc,
 }: Props): React.JSX.Element {
@@ -124,7 +128,14 @@ export function RoleStudio({
               onOpenModelSettings={onOpenModelSettings}
             />
           ) : (
-            <RoleStatusPanel key={role.id} role={role} />
+            <RoleStatusPanel
+              key={role.id}
+              role={role}
+              config={config}
+              onOpenPermissions={
+                onOpenPermissionsSettings ? () => onOpenPermissionsSettings(role.id) : undefined
+              }
+            />
           )}
         </div>
       </div>

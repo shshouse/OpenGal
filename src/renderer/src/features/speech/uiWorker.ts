@@ -10,6 +10,12 @@ let processing = false
 let chain: HandlerChain<TTSOutputMessage> | null = null
 export function isUIBusy(): boolean { return processing || queue.length > 0 }
 
+export function interruptUIWorker(): void {
+  // 不改写 processing：在途 dispatch 的 finally 会复位，外部强置 false 会放第二个 drain 进来
+  queue = []
+  stopDialogPlayback()
+}
+
 export function startUIWorker(extraHandlers: MessageHandler<TTSOutputMessage>[] = []): () => void {
   if (bound) return stopUIWorker
   bound = true
@@ -24,13 +30,8 @@ export function startUIWorker(extraHandlers: MessageHandler<TTSOutputMessage>[] 
     void drainQueue()
   })
 
-  const interrupt = (): void => {
-    // 不改写 processing：在途 dispatch 的 finally 会复位，外部强置 false 会放第二个 drain 进来
-    queue = []
-    stopDialogPlayback()
-  }
-  const offAbort = pipelineBus.on('pipeline:abort', interrupt)
-  const offInput = pipelineBus.on('user:input', interrupt)
+  const offAbort = pipelineBus.on('pipeline:abort', interruptUIWorker)
+  const offInput = pipelineBus.on('user:input', interruptUIWorker)
 
   unsubscribers = [offOutput, offAbort, offInput]
   return stopUIWorker

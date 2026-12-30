@@ -8,6 +8,7 @@ import { RoleDisplaySettings } from './RoleDisplaySettings'
 import { ModelSettings } from './ModelSettings'
 import { TTSSettings } from './TTSSettings'
 import { ASRSettings } from './ASRSettings'
+import { PermissionsSettings } from './PermissionsSettings'
 import { PluginSettings } from './PluginSettings'
 import { MemorySettings } from './MemorySettings'
 import { EnvironmentSettings } from './EnvironmentSettings'
@@ -17,6 +18,8 @@ interface SettingsCenterProps {
   config: AppConfig | null
   model: Live2DModelConfig | null
   tab: string
+  permissionsTargetRoleId?: string | null
+  onSelectTab?: (tab: string) => void
   reserveWindowControls?: boolean
   onSave: (next: Partial<AppConfig>) => Promise<void>
 }
@@ -25,6 +28,8 @@ export function SettingsCenter({
   config,
   model,
   tab,
+  permissionsTargetRoleId,
+  onSelectTab,
   reserveWindowControls = true,
   onSave,
 }: SettingsCenterProps): React.JSX.Element {
@@ -53,6 +58,13 @@ export function SettingsCenter({
             <TTSSettings config={config} onSave={onSave} />
           ) : activeTab === 'asr' ? (
             <ASRSettings config={config} onSave={onSave} />
+          ) : activeTab === 'permissions' ? (
+            <PermissionsSettings
+              config={config}
+              initialRoleId={permissionsTargetRoleId}
+              onOpenPluginsTab={onSelectTab ? () => onSelectTab('plugins') : undefined}
+              onSave={onSave}
+            />
           ) : activeTab === 'plugins' ? (
             <PluginSettings />
           ) : activeTab === 'memory' ? (

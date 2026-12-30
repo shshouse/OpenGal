@@ -1,8 +1,10 @@
 import { ipcMain, desktopCapturer } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
+import { resolveRolePermissions } from '@shared/app/permissions'
 import type { MateStatePayload } from '@shared/ui/mate'
+import { readConfig } from '../services/config/store'
 import { fetchMarketMods, openMarketMod } from '../services/extension/market'
-import { getEnvSnapshot } from '../services/perception/envContext'
+import { getEnvSnapshotForRole, isForegroundExcluded } from '../services/perception/envContext'
 import { runBootSequence, recheckTts } from '../services/infra/boot'
 import type { WindowManager } from '../windows/windowManager'
 import { wrap } from './wrap'
@@ -127,6 +129,14 @@ export function registerSystemIpc(windows: WindowManager): void {
 
   ipcMain.handle(IpcChannels.screen.capture, async () => {
     try {
+      const cfg = readConfig()
+      const perms = resolveRolePermissions(cfg?.permissions, cfg?.activeRoleId)
+      if (!perms.screenCapture) {
+        return { success: false, error: '当前角色未开启查看屏幕权限' }
+      }
+      if (isForegroundExcluded(cfg?.witness?.excludeKeywords)) {
+        return { success: false, error: '当前窗口处于隐私保护范围，已跳过截图' }
+      }
       const sources = await desktopCapturer.getSources({
         types: ['screen'],
         thumbnailSize: { width: 1280, height: 1280 }
@@ -139,7 +149,9 @@ export function registerSystemIpc(windows: WindowManager): void {
     }
   })
 
-  ipcMain.handle(IpcChannels.env.get, () => wrap(() => getEnvSnapshot()))
+  ipcMain.handle(IpcChannels.env.get, () =>
+    wrap(() => getEnvSnapshotForRole(readConfig().activeRoleId)),
+  )
 
   ipcMain.handle(IpcChannels.boot.start, (event) => {
     const sender = event.sender

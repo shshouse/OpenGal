@@ -1,6 +1,7 @@
 import { BrowserWindow } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { advanceSession } from '@shared/witness/session'
+import { resolveRolePermissions, type PermissionsConfig } from '@shared/app/permissions'
 import type { WitnessSessionState, WitnessStatus } from '@shared/witness/types'
 import { getErrorMessage } from '@shared/app/errors'
 import { onConfigWritten, readConfig } from '../config/store'
@@ -60,20 +61,34 @@ function broadcastStatus(status: WitnessStatus): void {
   }
 }
 
+function hasAnyWitnessConfigured(permissions: PermissionsConfig | undefined): boolean {
+  if (!permissions) return false
+  if (permissions.defaults.witness) return true
+  return Object.values(permissions.byRole).some((entry) => entry?.witness === true)
+}
+
+export function getEligibleWitnessRoleIds(): string[] {
+  const cfg = readConfig()
+  const running = getRuntimePoolSnapshot().runningRoleIds
+  return running.filter((id) => resolveRolePermissions(cfg.permissions, id).witness)
+}
+
 export function getWitnessStatus(): WitnessStatus {
   const cfg = readConfig()
-  const enabled = cfg.witness.enabled
-  if (!enabled) {
+  const anyConfigured = hasAnyWitnessConfigured(cfg.permissions)
+  if (!anyConfigured) {
     return { active: false, enabled: false, reason: 'disabled' }
+  }
+  if (cfg.witness.paused) {
+    return { active: false, enabled: true, reason: 'paused-user' }
   }
   if (pausedByErrors) {
     return { active: false, enabled: true, reason: 'paused-errors' }
   }
-  if (cfg.llm.multimodal !== true) {
+  if (cfg.llm.multimodal === false) {
     return { active: false, enabled: true, reason: 'no-vision-model' }
   }
-  const snap = getRuntimePoolSnapshot()
-  if (snap.runningRoleIds.length === 0) {
+  if (getEligibleWitnessRoleIds().length === 0) {
     return { active: false, enabled: true, reason: 'no-running-role' }
   }
   return {
@@ -86,6 +101,7 @@ export function getWitnessStatus(): WitnessStatus {
 }
 
 export function getWitnessTodayLine(roleId: string): string | undefined {
+  if (!resolveRolePermissions(readConfig().permissions, roleId).witness) return undefined
   return buildWitnessTodayLine(roleId, sessionState)
 }
 
@@ -95,8 +111,8 @@ async function runJudgeBatchOnce(): Promise<boolean> {
   if (!status.active) return false
 
   const cfg = readConfig()
-  const runningRoleIds = getRuntimePoolSnapshot().runningRoleIds
-  if (runningRoleIds.length === 0) return false
+  const eligibleRoleIds = getEligibleWitnessRoleIds()
+  if (eligibleRoleIds.length === 0) return false
 
   const pending = listSpoolFrames()
   if (pending.length === 0) {
@@ -113,7 +129,7 @@ async function runJudgeBatchOnce(): Promise<boolean> {
         }
         sessionState = null
         broadcastStatus(getWitnessStatus())
-        await digestClosedSession(runningRoleIds, closed)
+        await digestClosedSession(eligibleRoleIds, closed)
       }
     }
     return false
@@ -130,9 +146,13 @@ async function runJudgeBatchOnce(): Promise<boolean> {
     const result = await judgeSpoolBatch(batch, sessionState?.summaries ?? [])
     consecutiveFailures = 0
 
-    const activeRolesNow = getRuntimePoolSnapshot().runningRoleIds
-    const targetRoles = activeRolesNow.length > 0 ? activeRolesNow : runningRoleIds
-    persistJudgeResult(targetRoles, batch, result)
+    const activeEligibleNow = getEligibleWitnessRoleIds()
+    if (readConfig().witness.paused || activeEligibleNow.length === 0) {
+      deleteSpoolFrames(batch)
+      broadcastStatus(getWitnessStatus())
+      return false
+    }
+    persistJudgeResult(activeEligibleNow, batch, result)
     deleteSpoolFrames(batch)
 
     const batchEndTs = batch[batch.length - 1]!.ts
@@ -142,7 +162,10 @@ async function runJudgeBatchOnce(): Promise<boolean> {
     broadcastStatus(getWitnessStatus())
 
     if (advanced.closed) {
-      await digestClosedSession(targetRoles, advanced.closed)
+      const stillEligible = getEligibleWitnessRoleIds()
+      if (!readConfig().witness.paused && stillEligible.length > 0) {
+        await digestClosedSession(stillEligible, advanced.closed)
+      }
     }
     return pending.length > batch.length
   } catch (err) {
@@ -173,9 +196,9 @@ async function drainStartupBacklog(): Promise<void> {
   startupReplayed = true
   pruneOldSpoolFrames(STARTUP_SPOOL_MAX_AGE_MS)
   const cfg = readConfig()
-  const runningRoleIds = getRuntimePoolSnapshot().runningRoleIds
-  if (runningRoleIds.length > 0) {
-    await replayPendingWitnessDigests(runningRoleIds, cfg.witness.sessionGapMin * 60_000)
+  const eligibleRoleIds = getEligibleWitnessRoleIds()
+  if (eligibleRoleIds.length > 0) {
+    await replayPendingWitnessDigests(eligibleRoleIds, cfg.witness.sessionGapMin * 60_000)
   }
   let guard = 0
   while (guard < 20 && getWitnessStatus().active) {
@@ -198,11 +221,12 @@ function stopLoops(): void {
 
 export function evaluateWitnessState(): WitnessStatus {
   const cfg = readConfig()
+  const effectiveEnabled = hasAnyWitnessConfigured(cfg.permissions) && !cfg.witness.paused
   const llmKey = `${cfg.llm.baseURL}|${cfg.llm.modelName}|${cfg.llm.multimodal}`
-  if (cfg.witness.enabled !== lastEnabledFlag || llmKey !== lastLlmKey) {
-    lastEnabledFlag = cfg.witness.enabled
+  if (effectiveEnabled !== lastEnabledFlag || llmKey !== lastLlmKey) {
+    lastEnabledFlag = effectiveEnabled
     lastLlmKey = llmKey
-    if (pausedByErrors && cfg.witness.enabled) {
+    if (pausedByErrors && effectiveEnabled) {
       pausedByErrors = false
       consecutiveFailures = 0
     }
@@ -240,7 +264,7 @@ export function initWitnessService(): void {
   if (initialized) return
   initialized = true
   const cfg = readConfig()
-  lastEnabledFlag = cfg.witness.enabled
+  lastEnabledFlag = hasAnyWitnessConfigured(cfg.permissions) && !cfg.witness.paused
   lastLlmKey = `${cfg.llm.baseURL}|${cfg.llm.modelName}|${cfg.llm.multimodal}`
   pruneOldSpoolFrames(STARTUP_SPOOL_MAX_AGE_MS)
   setWitnessTodayProvider((roleId) => getWitnessTodayLine(roleId))

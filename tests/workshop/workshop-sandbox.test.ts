@@ -3,9 +3,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isSafePublicHttpsUrl, validatePublishCompliance } from '@shared/extension/workshop'
+import { readRoleVoiceConfig, resolveRoleVoiceFile } from '../../src/main/services/role/cardLoader'
 import {
   exportDraftAsModPack,
   finalizeWorkshopDraftToRole,
+  getWorkshopDraft,
   saveWorkshopDraft,
 } from '../../src/main/services/role/workshop'
 
@@ -83,5 +85,134 @@ describe('角色工坊沙盒与 MikuMod 发布合规守卫', () => {
     expect(exported.recipeOnly).toBe(true)
     expect(fs.existsSync(path.join(exported.modPath, 'opengal.json'))).toBe(true)
     expect(fs.existsSync(path.join(exported.modPath, 'sprites', 'idle.svg'))).toBe(true)
+  })
+
+  it('参考音频样本草稿实例化后产出引擎无关的标准 referenceAudio/referenceText，且仅发配方时剥离音频二进制', () => {
+    const dataRoot = path.join(tmpRoot, 'data')
+    const exportRoot = path.join(tmpRoot, 'exports-voice-sample')
+
+    const draft = saveWorkshopDraft(
+      {
+        name: 'robin',
+        displayName: '知更鸟',
+        language: 'zh',
+        persona: { description: '歌者', personality: '温柔坚定' },
+        voice: {
+          mode: 'sample',
+          referenceAudioRelPath: 'voice/reference.wav',
+          referenceText: '愿歌声带你越过长夜。',
+          language: 'zh',
+        },
+        provenance: {
+          kind: 'recipe-only',
+          license: 'CC-BY-NC-4.0',
+          credits: '测试署名',
+        },
+      },
+      dataRoot,
+    )
+
+    const draftVoiceFile = path.join(dataRoot, 'workshop', draft.draftId, 'voice', 'reference.wav')
+    fs.writeFileSync(draftVoiceFile, Buffer.from('RIFF0000WAVEfmt '))
+
+    const role = finalizeWorkshopDraftToRole(draft.draftId, dataRoot)
+    expect(role.voice?.engine).toBeUndefined()
+    expect(role.voice?.referenceAudio).toBe('voice/reference.wav')
+    expect(role.voice?.referenceText).toBe('愿歌声带你越过长夜。')
+    expect(role.voice?.referenceLanguage).toBe('zh')
+
+    const loadedVoice = readRoleVoiceConfig(role)
+    expect(loadedVoice?.referenceAudio).toBe('voice/reference.wav')
+    expect(loadedVoice?.referenceText).toBe('愿歌声带你越过长夜。')
+    expect(fs.existsSync(resolveRoleVoiceFile(role, 'voice/reference.wav'))).toBe(true)
+
+    const exported = exportDraftAsModPack(draft.draftId, exportRoot, dataRoot)
+    expect(exported.recipeOnly).toBe(true)
+    expect(fs.existsSync(path.join(exported.modPath, 'voice', 'reference.wav'))).toBe(false)
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(exported.modPath, 'opengal.json'), 'utf-8'),
+    ) as { voice?: Record<string, unknown> }
+    expect(manifest.voice?.referenceAudio).toBeUndefined()
+  })
+
+  it('云端音色草稿实例化后写入标准 openai-tts 与 cloudVoice 字段', () => {
+    const dataRoot = path.join(tmpRoot, 'data')
+
+    const draft = saveWorkshopDraft(
+      {
+        name: 'stelle',
+        displayName: '星',
+        persona: { description: '开拓者', personality: '随性' },
+        voice: {
+          mode: 'cloud',
+          cloudVoice: 'nova',
+        },
+      },
+      dataRoot,
+    )
+
+    const role = finalizeWorkshopDraftToRole(draft.draftId, dataRoot)
+    expect(role.voice?.engine).toBe('openai-tts')
+    expect(role.voice?.cloudVoice).toBe('nova')
+    expect(readRoleVoiceConfig(role)?.cloudVoice).toBe('nova')
+  })
+
+  it('兼容读取旧版含 fish 与 gpt-sovits 字段的存量草稿且不丢数据', () => {
+    const dataRoot = path.join(tmpRoot, 'data')
+    const legacyFishDir = path.join(dataRoot, 'workshop', 'draft-legacy-fish')
+    fs.mkdirSync(legacyFishDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(legacyFishDir, 'draft.json'),
+      JSON.stringify({
+        draftId: 'draft-legacy-fish',
+        name: 'legacy_cloud',
+        displayName: '旧云端草稿',
+        color: '#3B82F6',
+        language: 'zh',
+        mode: 'agent',
+        greeting: '',
+        examples: [],
+        persona: { description: '旧版测试', personality: '平静' },
+        voice: { engine: 'fish', fishReferenceId: 'fish-voice-123' },
+        provenance: { kind: 'local-personal', license: '', credits: '' },
+        updatedAt: 1000,
+      }),
+      'utf-8',
+    )
+
+    const loadedFish = getWorkshopDraft('draft-legacy-fish', dataRoot)
+    expect(loadedFish?.voice.mode).toBe('cloud')
+    expect(loadedFish?.voice.cloudVoice).toBe('fish-voice-123')
+
+    const legacyLocalDir = path.join(dataRoot, 'workshop', 'draft-legacy-local')
+    fs.mkdirSync(legacyLocalDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(legacyLocalDir, 'draft.json'),
+      JSON.stringify({
+        draftId: 'draft-legacy-local',
+        name: 'legacy_local',
+        displayName: '旧本地草稿',
+        color: '#3B82F6',
+        language: 'ja',
+        mode: 'agent',
+        greeting: '',
+        examples: [],
+        persona: { description: '旧版测试', personality: '平静' },
+        voice: {
+          engine: 'gpt-sovits',
+          referenceAudioRelPath: 'voice/reference.wav',
+          referenceText: 'おはよう',
+          language: 'ja',
+        },
+        provenance: { kind: 'local-personal', license: '', credits: '' },
+        updatedAt: 1000,
+      }),
+      'utf-8',
+    )
+
+    const loadedLocal = getWorkshopDraft('draft-legacy-local', dataRoot)
+    expect(loadedLocal?.voice.mode).toBe('sample')
+    expect(loadedLocal?.voice.referenceAudioRelPath).toBe('voice/reference.wav')
+    expect(loadedLocal?.voice.referenceText).toBe('おはよう')
   })
 })

@@ -2,14 +2,17 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import type { AppConfig } from '@shared/types'
 import { onConfigWritten, readConfig, writeConfig } from '../services/config/store'
-import { runAndApplyVisionProbe } from '../services/llm/visionProbe'
+import { runAndApplyVisionProbe, shouldAutoProbeVision } from '../services/llm/visionProbe'
 import { resolveDefaultModel, scanModel, resolveModelFromCard } from '../services/role/modelScanner'
 import { getRoleCard, listOwnedRoleCards, readRoleVoiceConfig } from '../services/role/cardLoader'
 import { saveRoleCard } from '../services/role/cardWriter'
 import { createRoleCopy } from '../services/role/roleCopy'
-import { focusRoleInPool, setRoleRunningInPool } from '../services/runtime/roleRuntimePool'
+import {
+  focusRoleInPool,
+  setRoleRunningInPool,
+  syncScreenWatchWithPermissions,
+} from '../services/runtime/roleRuntimePool'
 import { warmupTTS } from '../services/tts/client'
-import { setScreenWatchEnabled } from '../services/perception/screenWatch'
 import type { WindowManager } from '../windows/windowManager'
 import { wrap } from './wrap'
 import { handleValidated } from './validated'
@@ -46,14 +49,16 @@ export function registerConfigIpc(windows: WindowManager): void {
     }
     const excludeSelf = patch.screen?.excludeSelf
     if (typeof excludeSelf === 'boolean') windows.setSelfExclusion(excludeSelf)
-    const watch = patch.screen?.watch
-    if (typeof watch === 'boolean') setScreenWatchEnabled(watch)
+    if (
+      patch.screen?.watch !== undefined ||
+      patch.permissions !== undefined ||
+      patch.activeRoleId !== undefined ||
+      patch.runningRoles !== undefined
+    ) {
+      syncScreenWatchWithPermissions()
+    }
 
-    const llmTargetChanged =
-      next.llm.baseURL !== prev.llm.baseURL ||
-      next.llm.modelName !== prev.llm.modelName ||
-      next.llm.apiKey !== prev.llm.apiKey
-    if (llmTargetChanged && next.llm.apiKey.trim() && next.llm.baseURL.trim() && next.llm.modelName.trim()) {
+    if (shouldAutoProbeVision(next.llm)) {
       void runAndApplyVisionProbe(next.llm)
     }
     return next

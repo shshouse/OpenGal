@@ -469,7 +469,7 @@ export default function MateView(): React.JSX.Element {
                 void window.opengal.config.get().then((res) => {
                   if (res.success && res.data) {
                     void window.opengal.config.set({
-                      witness: { ...res.data.witness, enabled: false },
+                      witness: { ...res.data.witness, paused: true },
                     })
                   }
                 })

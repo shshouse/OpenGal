@@ -55,6 +55,7 @@ export interface PromptBuildOptions {
   styleQuery?: string
   stage?: StageSnapshot | null
   motionLabels?: Record<string, string>
+  toolNames?: ReadonlySet<string>
   /** 为 true 时只输出字节级恒定前缀，所有随轮次变化的动态块一律移至对话历史末尾 */
   omitDynamic?: boolean
 }
@@ -180,12 +181,18 @@ export function buildSystemPrompt(
   lines.push('- 第一段尽量短（6-12 字），让回应更快送达；后面的句子再自然展开。')
   lines.push('- 标签本身不要读出来，只作为表情与语气指令。')
   if (hasTools) {
+    const canScreenshot = !opts?.toolNames || opts.toolNames.has('screenshot')
+    const canRecallMemory = !opts?.toolNames || opts.toolNames.has('recall_memory')
     lines.push('')
     lines.push('工具使用规则：')
     lines.push('- 需要查证信息、回想往事或观察屏幕时，必须在本轮直接发起工具调用，拿到结果后再开口说话。')
     lines.push('- 一旦你直接输出台词而未调用工具，本轮即结束；禁止只说「让我看看」「稍等我查下」却不发起调用。')
-    lines.push('- 当对方提到屏幕上的画面、正在看的页面、图画、影音或说「你看这个」「帮我看看」等需要视觉画面的话时，直接发起 screenshot 查看屏幕，不要让对方手动描述或复制。')
-    lines.push('- 记忆简报只是近期索引。当对方问起过去的经历、偏好、约定，或提到「你还记得」「上次」「以前」时，必须调用 recall_memory 查证后再回答，不要凭印象编造细节。')
+    if (canScreenshot) {
+      lines.push('- 当对方提到屏幕上的画面、正在看的页面、图画、影音，说「你看这个」「帮我看看」，或询问「你能看到我的屏幕吗」「看不到吗」时，直接发起 screenshot 查看此刻屏幕后再回答，不要未经查看就说看不见，也不要让对方手动描述或复制。')
+    }
+    if (canRecallMemory) {
+      lines.push('- 记忆简报只是近期索引。当对方问起过去的经历、偏好、约定，或提到「你还记得」「上次」「以前」时，必须调用 recall_memory 查证后再回答，不要凭印象编造细节。')
+    }
   }
   if (motionGroups.length > 0) {
     lines.push('')

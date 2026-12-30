@@ -157,8 +157,10 @@ export async function setPluginEnabled(pluginId: string, enabled: boolean): Prom
         sessions.set(`${pluginId}/${cfg.id}`, s)
         for (const t of s.toolDefs) {
           const raw = t.name
-          registerTool(toToolDef(s.toolFullName(raw), raw, t.description, t.inputSchema), (args) =>
-            s.callTool(raw, args),
+          registerTool(
+            toToolDef(s.toolFullName(raw), raw, t.description, t.inputSchema),
+            (args) => s.callTool(raw, args),
+            { permission: 'mcpPlugins' },
           )
         }
         logBus.info('plugins', `插件 ${pluginId} 工具服务 ${cfg.id} 就绪，注册 ${s.toolDefs.length} 个工具`)

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { ToolDefinition } from '@shared/types'
+import type { RolePermissionKey, ToolDefinition } from '@shared/types'
 
 type ToolSchema = z.ZodObject<z.ZodRawShape>
 
@@ -7,15 +7,23 @@ export interface ToolExecutionContext {
   roleId?: string
 }
 
+export interface ToolPermissionBinding {
+  permission: RolePermissionKey
+  requiresVision?: boolean
+}
+
 export interface ToolSpec<S extends ToolSchema> {
   name: string
   description: string
   schema: S
+  permission?: RolePermissionKey
+  requiresVision?: boolean
 }
 
 export interface DefinedTool {
   def: ToolDefinition
   handle: (args: Record<string, unknown>, context?: ToolExecutionContext) => Promise<string>
+  binding?: ToolPermissionBinding
 }
 
 function formatIssues(error: z.ZodError): string {
@@ -44,5 +52,13 @@ export function defineTool<S extends ToolSchema>(
       if (!parsed.success) throw new Error(`参数不合法（${formatIssues(parsed.error)}）`)
       return run(parsed.data, context)
     },
+    ...(spec.permission
+      ? {
+          binding: {
+            permission: spec.permission,
+            ...(spec.requiresVision ? { requiresVision: true } : {}),
+          },
+        }
+      : {}),
   }
 }

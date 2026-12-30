@@ -236,6 +236,7 @@ export const configPatchSchema = z
     startup: z.record(z.string(), z.unknown()).optional(),
     screen: z.record(z.string(), z.unknown()).optional(),
     witness: z.record(z.string(), z.unknown()).optional(),
+    permissions: z.record(z.string(), z.unknown()).optional(),
   })
   .strict()
 
@@ -251,6 +252,7 @@ export const llmRequestSchema = z.object({
       maxTokens: z.number().optional(),
       contextWindow: z.number().optional(),
       multimodal: z.boolean().optional(),
+      multimodalSource: z.enum(['auto', 'manual']).optional(),
       visionCheckedFor: z.string().optional(),
     })
     .passthrough()

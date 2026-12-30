@@ -1,4 +1,5 @@
 import { powerMonitor, screen } from 'electron'
+import { hasAnyEffectivePermission, resolveRolePermissions } from '@shared/app/permissions'
 import { readConfig } from '../config/store'
 import { getScreenPulse } from './screenWatch'
 import type { EnvSnapshot } from '@shared/types'
@@ -94,6 +95,37 @@ export function sampleForegroundNow(): ForegroundInfo | null {
   return lastForeground ? { ...lastForeground } : null
 }
 
+export function shouldExcludeWindow(
+  fg: { app: string; title: string } | null,
+  keywords: readonly string[],
+): boolean {
+  if (!fg || keywords.length === 0) return false
+  const haystack = `${fg.app} ${fg.title}`.toLowerCase()
+  if (!haystack.trim()) return false
+  for (const kw of keywords) {
+    const clean = kw.trim().toLowerCase()
+    if (clean && haystack.includes(clean)) return true
+  }
+  return false
+}
+
+export function isForegroundExcluded(keywords?: readonly string[]): boolean {
+  const list = keywords ?? readConfig()?.witness?.excludeKeywords ?? []
+  if (list.length === 0) return false
+  return shouldExcludeWindow(sampleForegroundNow(), list)
+}
+
+function anyRoleNeedsForeground(): boolean {
+  const cfg = readConfig()
+  const ids = new Set<string>()
+  if (cfg?.activeRoleId) ids.add(cfg.activeRoleId)
+  for (const [id, running] of Object.entries(cfg?.runningRoles ?? {})) {
+    if (running) ids.add(id)
+  }
+  if (ids.size === 0) return cfg?.permissions?.defaults?.foregroundWindow ?? true
+  return hasAnyEffectivePermission(cfg?.permissions, 'foregroundWindow', [...ids])
+}
+
 export function startEnvMonitor(): void {
   if (started) return
   started = true
@@ -106,10 +138,11 @@ export function startEnvMonitor(): void {
     markReturn()
   })
   powerMonitor.on('resume', markReturn)
-  sampleForeground()
+  if (anyRoleNeedsForeground()) sampleForeground()
   setInterval(() => {
     poll()
-    sampleForeground()
+    if (anyRoleNeedsForeground()) sampleForeground()
+    else lastForeground = null
   }, POLL_MS)
 }
 
@@ -150,5 +183,20 @@ export function getEnvSnapshot(): EnvSnapshot {
       ? { app: lastForeground.app, title: lastForeground.title, fullscreen: lastForeground.fullscreen }
       : null,
     screen: getScreenPulse(),
+  }
+}
+
+export function getEnvSnapshotForRole(roleId?: string | null): EnvSnapshot {
+  const cfg = readConfig()
+  const targetId = roleId ?? cfg?.activeRoleId
+  const perms = resolveRolePermissions(cfg?.permissions, targetId)
+  if (perms.foregroundWindow && !lastForeground) {
+    sampleForeground()
+  }
+  const base = getEnvSnapshot()
+  return {
+    ...base,
+    ...(perms.foregroundWindow ? {} : { game: null, foreground: null }),
+    ...(perms.screenWatch ? {} : { screen: null }),
   }
 }

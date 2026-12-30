@@ -1,7 +1,7 @@
 import { readConfig } from '../services/config/store'
 import { getBackupRoot, getDataRoot } from '../services/infra/paths'
 import { startEnvMonitor } from '../services/perception/envContext'
-import { setScreenWatchEnabled } from '../services/perception/screenWatch'
+import { syncScreenWatchWithPermissions } from '../services/runtime/roleRuntimePool'
 import { setMemoryDbLogger } from '../services/memory/db'
 import { logBus } from '../services/infra/logBus'
 import { initTools } from '../services/tools'
@@ -22,6 +22,7 @@ import { registerStorageIpc } from './storageIpc'
 import { registerRuntimeAndWorkshopIpc } from './runtimeIpc'
 import { registerWitnessIpc } from './witnessIpc'
 import { initWitnessService } from '../services/witness'
+import { runAndApplyVisionProbe, shouldAutoProbeVision } from '../services/llm/visionProbe'
 
 export function registerIpc(windows: WindowManager): void {
   setMemoryDbLogger(logBus)
@@ -30,7 +31,7 @@ export function registerIpc(windows: WindowManager): void {
   initMemoryStore(getDataRoot(), readConfig().memory, getBackupRoot())
   startEnvMonitor()
   windows.setSelfExclusion(readConfig().screen?.excludeSelf ?? true)
-  setScreenWatchEnabled(readConfig().screen?.watch ?? false)
+  syncScreenWatchWithPermissions()
 
   registerConfigIpc(windows)
   registerRuntimeAndWorkshopIpc()
@@ -46,4 +47,8 @@ export function registerIpc(windows: WindowManager): void {
   startAutomationServer(windows)
   registerLogsIpc()
   initWitnessService()
+  const initialLlm = readConfig().llm
+  if (shouldAutoProbeVision(initialLlm)) {
+    void runAndApplyVisionProbe(initialLlm)
+  }
 }

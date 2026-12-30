@@ -44,7 +44,7 @@ const BUILTIN_MODEL: LLMPreset = {
   modelName: 'deepseek-v4.1-flash-expires-on-0910',
   maxTokens: 4096,
   contextWindow: 131072,
-  multimodal: false,
+  multimodal: true,
 }
 
 const BUILTIN_MODEL_1M: LLMPreset = {
@@ -100,7 +100,7 @@ interface ModelForm {
   modelName: string
   maxTokens: string
   contextWindow: string
-  multimodal: boolean
+  multimodalMode: 'auto' | 'yes' | 'no'
   thinking: 'auto' | 'on' | 'off'
   thinkingBudget: string
 }
@@ -112,7 +112,7 @@ const EMPTY_FORM: ModelForm = {
   modelName: '',
   maxTokens: '4096',
   contextWindow: '131072',
-  multimodal: false,
+  multimodalMode: 'auto',
   thinking: 'auto',
   thinkingBudget: '1024',
 }
@@ -173,7 +173,7 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
       modelName: p.modelName,
       maxTokens: String(p.maxTokens ?? 4096),
       contextWindow: String(p.contextWindow ?? 131072),
-      multimodal: p.multimodal ?? false,
+      multimodalMode: p.multimodalSource === 'manual' ? (p.multimodal ? 'yes' : 'no') : 'auto',
       thinking: p.thinking === undefined ? 'auto' : p.thinking ? 'on' : 'off',
       thinkingBudget: String(p.thinkingBudget ?? 1024),
     })
@@ -203,14 +203,40 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
   }
 
   function buildLLM(): AppConfig['llm'] {
+    const cleanBase = form.baseURL.trim()
+    const cleanModel = form.modelName.trim()
+    const targetKey = `${cleanBase}|${cleanModel}`
+    const prev = editingId ? presets.find((item) => item.id === editingId) : undefined
+    const preserveAutoProbe =
+      form.multimodalMode === 'auto' &&
+      prev &&
+      prev.multimodalSource !== 'manual' &&
+      prev.visionCheckedFor === targetKey
+    const multimodalFields: Partial<AppConfig['llm']> =
+      form.multimodalMode === 'yes'
+        ? { multimodal: true, multimodalSource: 'manual', visionCheckedFor: targetKey }
+        : form.multimodalMode === 'no'
+          ? { multimodal: false, multimodalSource: 'manual', visionCheckedFor: targetKey }
+          : preserveAutoProbe
+            ? {
+                multimodal: prev.multimodal,
+                multimodalSource: 'auto',
+                visionCheckedFor: prev.visionCheckedFor,
+              }
+            : {
+                multimodal: undefined,
+                multimodalSource: 'auto',
+                visionCheckedFor: '',
+              }
+
     return {
       provider: form.provider,
-      baseURL: form.baseURL.trim(),
+      baseURL: cleanBase,
       apiKey: form.apiKey.trim(),
-      modelName: form.modelName.trim(),
+      modelName: cleanModel,
       maxTokens: Number(form.maxTokens) || 4096,
       contextWindow: Number(form.contextWindow) || 131072,
-      multimodal: form.multimodal,
+      ...multimodalFields,
       thinking: form.thinking === 'auto' ? undefined : form.thinking === 'on',
       thinkingBudget: form.thinking === 'on' ? Number(form.thinkingBudget) || 1024 : undefined,
     } as AppConfig['llm']
@@ -241,10 +267,14 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
         const current = idx >= 0 ? nextPresets[idx] : undefined
         if (current) {
           const builtin = BUILTIN_MODELS.find((p) => p.id === current.id)
-          // 内置模型编辑后转为自定义条目（保留内置行不动）
-          const updated: LLMPreset = builtin
-            ? { ...builtin, ...llm, id: newPresetId(), label: llm.modelName ?? builtin.label }
-            : { ...current, ...llm, label: llm.modelName ?? current.label }
+          const baseTarget = builtin
+            ? { ...builtin, id: newPresetId(), label: llm.modelName ?? builtin.label }
+            : { ...current, label: llm.modelName ?? current.label }
+          const updated: LLMPreset = { ...baseTarget, ...llm }
+          if (llm.multimodalSource === 'auto' && !llm.visionCheckedFor) {
+            delete updated.multimodal
+            delete updated.visionCheckedFor
+          }
           nextPresets[idx] = updated
           if (activePresetId === editingId) newActive = updated.id
         }
@@ -287,6 +317,8 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
         maxTokens: p.maxTokens,
         contextWindow: p.contextWindow,
         multimodal: p.multimodal,
+        multimodalSource: p.multimodalSource,
+        visionCheckedFor: p.visionCheckedFor,
         thinking: p.thinking,
         thinkingBudget: p.thinkingBudget,
       } as AppConfig['llm'],
@@ -310,7 +342,8 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
     ? `${config.llm.baseURL.trim()}|${config.llm.modelName.trim()}`
     : ''
   const visionChecked = Boolean(
-    config?.llm.visionCheckedFor && config.llm.visionCheckedFor === currentLlmKey,
+    config?.llm.multimodalSource === 'manual' ||
+      (config?.llm.visionCheckedFor && config.llm.visionCheckedFor === currentLlmKey),
   )
   const visionStatusLabel = visionChecked
     ? config?.llm.multimodal
@@ -576,26 +609,23 @@ export function ModelSettings({ config, onSave }: ModelSettingsProps) {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-xs text-muted-foreground">支持图片输入（多模态）</label>
+                      <label className="text-xs text-muted-foreground">图片输入（多模态识图）</label>
                       <div className="flex items-center gap-5 text-sm">
-                        <label className="flex cursor-pointer items-center gap-1.5">
-                          <input
-                            type="radio"
-                            name="multimodal"
-                            checked={form.multimodal}
-                            onChange={() => setForm((f) => ({ ...f, multimodal: true }))}
-                          />
-                          支持
-                        </label>
-                        <label className="flex cursor-pointer items-center gap-1.5">
-                          <input
-                            type="radio"
-                            name="multimodal"
-                            checked={!form.multimodal}
-                            onChange={() => setForm((f) => ({ ...f, multimodal: false }))}
-                          />
-                          不支持
-                        </label>
+                        {([
+                          ['auto', '自动检测'],
+                          ['yes', '支持'],
+                          ['no', '不支持'],
+                        ] as const).map(([v, label]) => (
+                          <label key={v} className="flex cursor-pointer items-center gap-1.5">
+                            <input
+                              type="radio"
+                              name="multimodalMode"
+                              checked={form.multimodalMode === v}
+                              onChange={() => setForm((f) => ({ ...f, multimodalMode: v }))}
+                            />
+                            {label}
+                          </label>
+                        ))}
                       </div>
                     </div>
 

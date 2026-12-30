@@ -48,7 +48,9 @@ export function registerLlmIpc(): void {
     listProviderModels(baseURL, apiKey),
   )
 
-  ipcMain.handle(IpcChannels.llm.probeVision, () => wrap(() => runAndApplyVisionProbe()))
+  ipcMain.handle(IpcChannels.llm.probeVision, () =>
+    wrap(() => runAndApplyVisionProbe(undefined, { force: true })),
+  )
 
   ipcMain.handle(IpcChannels.tools.list, () => wrap(() => getToolDefinitions()))
   handleValidated(IpcChannels.tools.execute, [z.string().min(1), z.string()], (name, argsJson) =>

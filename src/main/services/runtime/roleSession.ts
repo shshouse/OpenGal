@@ -49,7 +49,8 @@ import {
   saveChatMessages,
 } from '../memory/db'
 import { buildEnvBlock } from '@shared/presence/envBlock'
-import { getEnvSnapshot } from '../perception/envContext'
+import { resolveRolePermissions } from '@shared/app/permissions'
+import { getEnvSnapshotForRole } from '../perception/envContext'
 import { getOwnedRoleCard, getRoleCard } from '../role/cardLoader'
 import { executeTool, getToolDefinitions } from '../tools'
 import { cancelSpeech } from '../tts/client'
@@ -113,9 +114,9 @@ function buildUserMessageContent(text: string, images?: string[]): ChatMessage['
   return parts
 }
 
-function formatCurrentEnvText(): string | undefined {
+function formatCurrentEnvText(roleId: string): string | undefined {
   try {
-    return buildEnvBlock(getEnvSnapshot())
+    return buildEnvBlock(getEnvSnapshotForRole(roleId))
   } catch {
     return undefined
   }
@@ -316,8 +317,11 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
 
     // 2. 加载静态能力、未归档历史、分段摘要、记忆索引与陪伴工具
     const cfg = readConfig()
+    const perms = resolveRolePermissions(cfg.permissions, roleId)
+    const effectiveMultimodal = card.llm?.multimodal ?? cfg.llm.multimodal
     const turnBudget = card.llm?.contextWindow ?? cfg.llm.contextWindow ?? DEFAULT_CONTEXT_BUDGET
-    const tools = getToolDefinitions('companion')
+    const tools = getToolDefinitions('companion', { roleId, multimodal: effectiveMultimodal })
+    const toolNames = new Set(tools.map((t) => t.function.name))
     const caps = card.staticCapabilities
     const staticSystemPrompt = buildSystemPrompt(
       card,
@@ -325,7 +329,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
       undefined,
       tools.length > 0,
       caps?.expressions ?? [],
-      { omitDynamic: true, motionLabels: caps?.motionLabels },
+      { omitDynamic: true, motionLabels: caps?.motionLabels, toolNames },
     )
 
     const [memoryBlock, selfState] = await Promise.all([
@@ -365,8 +369,8 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
       null
     const recentLifeLogs = listLifeLogs(roleId, { limit: 4 })
     const dynamicContext = buildDynamicContextBlock({
-      envText: formatCurrentEnvText(),
-      witnessToday: getWitnessTodayLine(roleId),
+      envText: formatCurrentEnvText(roleId),
+      witnessToday: perms.witness ? getWitnessTodayLine(roleId) : undefined,
       selfState,
       stage: activeOutfitName ? { outfit: activeOutfitName } : null,
       recentLifeLogs,
@@ -527,7 +531,7 @@ export async function sendRoleSessionTurn(input: RoleSessionSendInput): Promise<
             const screenParsed = exec.ok ? parseScreenMarker(resultText) : null
             if (screenParsed) {
               resultText = screenParsed.text
-              if (cfg.llm.multimodal !== false) {
+              if (effectiveMultimodal !== false) {
                 imageMessages.push({
                   role: 'user',
                   content: [

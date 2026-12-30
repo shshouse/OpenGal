@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { ExternalLink, FolderOutput, ImagePlus, Mic, PanelRightClose, PanelRightOpen, Plus, Sparkles, Trash2 } from 'lucide-react'
-import type { AssetProvenanceKind, WorkshopDraft } from '@shared/extension/workshop'
+import type { AssetProvenanceKind, WorkshopDraft, WorkshopVoiceMode } from '@shared/extension/workshop'
 import type { RoleAvatarRegion, RoleCardEntry, RoleExampleTurn, RoleMode } from '@shared/types'
 import { AvatarCropper } from '@/features/role/AvatarCropper'
 import { RoleModeSwitch } from '@/features/role/RoleModeSwitch'
@@ -74,8 +74,8 @@ export function RoleWorkshopPanel({
   const [rules, setRules] = React.useState('')
   const [examplesText, setExamplesText] = React.useState('')
 
-  const [voiceEngine, setVoiceEngine] = React.useState<'none' | 'fish' | 'gpt-sovits' | 'genie'>('none')
-  const [fishReferenceId, setFishReferenceId] = React.useState('')
+  const [voiceMode, setVoiceMode] = React.useState<WorkshopVoiceMode>('none')
+  const [cloudVoice, setCloudVoice] = React.useState('')
   const [referenceText, setReferenceText] = React.useState('')
   const [referenceAudioRel, setReferenceAudioRel] = React.useState('')
 
@@ -100,8 +100,8 @@ export function RoleWorkshopPanel({
       setScenario(draft.persona.scenario ?? '')
       setRules(draft.persona.rules ?? '')
       setExamplesText(formatExampleLines(draft.examples))
-      setVoiceEngine(draft.voice.engine)
-      setFishReferenceId(draft.voice.fishReferenceId ?? '')
+      setVoiceMode(draft.voice.mode)
+      setCloudVoice(draft.voice.cloudVoice ?? '')
       setReferenceText(draft.voice.referenceText ?? '')
       setReferenceAudioRel(draft.voice.referenceAudioRelPath ?? '')
       setProvenanceKind(draft.provenance.kind)
@@ -130,8 +130,8 @@ export function RoleWorkshopPanel({
     setScenario('')
     setRules('')
     setExamplesText('')
-    setVoiceEngine('none')
-    setFishReferenceId('')
+    setVoiceMode('none')
+    setCloudVoice('')
     setReferenceText('')
     setReferenceAudioRel('')
     setProvenanceKind('local-personal')
@@ -190,8 +190,8 @@ export function RoleWorkshopPanel({
           ...(rules.trim() ? { rules: rules.trim() } : {}),
         },
         voice: {
-          engine: voiceEngine,
-          fishReferenceId: fishReferenceId.trim() || undefined,
+          mode: voiceMode,
+          cloudVoice: cloudVoice.trim() || undefined,
           referenceText: referenceText.trim() || undefined,
           referenceAudioRelPath: referenceAudioRel || undefined,
           language: language.trim() || 'zh',
@@ -381,31 +381,30 @@ export function RoleWorkshopPanel({
           <div>
             <label className="mb-1.5 block text-xs font-medium">语音方案</label>
             <NativeSelect
-              value={voiceEngine}
-              onChange={(e) => setVoiceEngine(e.target.value as typeof voiceEngine)}
+              value={voiceMode}
+              onChange={(e) => setVoiceMode(e.target.value as WorkshopVoiceMode)}
             >
               <option value="none">暂不配置专属音色</option>
-              <option value="fish">Fish Audio 云端音色</option>
-              <option value="gpt-sovits">GPT-SoVITS 零样本参考音频</option>
-              <option value="genie">Genie 本地音色</option>
+              <option value="sample">本地参考音频样本</option>
+              <option value="cloud">云端音色</option>
             </NativeSelect>
           </div>
-          {voiceEngine === 'fish' ? (
+          {voiceMode === 'cloud' ? (
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium">Fish Audio 音色 ID</label>
+              <label className="mb-1.5 block text-xs font-medium">云端音色名称（选填）</label>
               <Input
-                value={fishReferenceId}
-                onChange={(e) => setFishReferenceId(e.target.value)}
-                placeholder="粘贴 Fish Audio 模型 ID"
+                value={cloudVoice}
+                onChange={(e) => setCloudVoice(e.target.value)}
+                placeholder="如 alloy、nova 或音色 ID，留空则跟随全局默认音色"
               />
             </div>
-          ) : voiceEngine !== 'none' ? (
+          ) : voiceMode === 'sample' ? (
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-xs font-medium">参考音频原文台词</label>
               <Input
                 value={referenceText}
                 onChange={(e) => setReferenceText(e.target.value)}
-                placeholder="填写与参考音频完全一致的台词文本"
+                placeholder="填写与参考音频一致的台词文本"
               />
             </div>
           ) : null}

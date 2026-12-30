@@ -18,6 +18,7 @@ export const SETTINGS_SECTIONS: readonly SectionMeta[] = [
   { value: 'llm', label: '模型服务' },
   { value: 'tts', label: '语音合成' },
   { value: 'asr', label: '语音识别' },
+  { value: 'permissions', label: '权限与工具' },
   { value: 'plugins', label: '扩展插件' },
   { value: 'memory', label: '全局记忆' },
   { value: 'environment', label: '环境感知' },

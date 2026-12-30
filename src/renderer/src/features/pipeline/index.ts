@@ -1,7 +1,7 @@
 import { recordPromptUsage, setGlobalContextWindow } from '@/features/chat/contextUsage'
 import { getActiveRoleCard, setActiveRoleCard } from './activeCard'
-import { startTTSWorker, stopTTSWorker } from '@/features/speech/ttsWorker'
-import { startUIWorker, stopUIWorker } from '@/features/speech/uiWorker'
+import { interruptTTSWorker, startTTSWorker, stopTTSWorker } from '@/features/speech/ttsWorker'
+import { interruptUIWorker, startUIWorker, stopUIWorker } from '@/features/speech/uiWorker'
 import { startInitiative } from '@/features/speech/initiative'
 import { setDirectorBudget } from '@/features/speech/directorWorker'
 import { pipelineBus } from './pipelineBus'
@@ -74,7 +74,7 @@ function startSilentVisualBridge(): () => void {
   })
 }
 
-function startMainSessionBridge(): () => void {
+function startMainSessionBridge(isMate: boolean): () => void {
   const offUserInput = pipelineBus.on('user:input', (input) => {
     const roleId = getActiveRoleCard()?.id ?? useRoleStore.getState().activeId
     if (!roleId) return
@@ -108,6 +108,10 @@ function startMainSessionBridge(): () => void {
       case 'turn_start':
         if (event.roleId === activeRoleId) {
           useToolCallsStore.getState().clear()
+          if (isMate) {
+            interruptTTSWorker({ cancelRemote: false })
+            interruptUIWorker()
+          }
         }
         useChatStore.getState().beginRemoteTurn(event.roleId)
         break
@@ -185,11 +189,16 @@ function startMainSessionBridge(): () => void {
             ok: event.ok,
             error: event.error,
             displayText: event.displayText,
+            ...(event.message?.clientId ? { assistantClientId: event.message.clientId } : {}),
           })
         }
         break
       }
       case 'turn_aborted':
+        if (isMate && event.roleId === activeRoleId) {
+          interruptTTSWorker({ cancelRemote: false })
+          interruptUIWorker()
+        }
         useChatStore.getState().finishRemoteTurn(event.roleId, undefined, null)
         break
     }
@@ -260,6 +269,13 @@ function startRuntimePoolBridge(): () => void {
         effect: seg.motion,
       })
     }
+    if (parsed.segments.length > 0 && event.clientId) {
+      pipelineBus.emit('llm:done', {
+        ok: true,
+        displayText: event.line,
+        assistantClientId: event.clientId,
+      })
+    }
   })
   return () => {
     offChanged?.()
@@ -288,7 +304,7 @@ export function startPipeline(): PipelineHandle {
   }
   startUIWorker()
 
-  const stopSession = startMainSessionBridge()
+  const stopSession = startMainSessionBridge(isMate)
   const stopBargeIn = isMate ? startBargeInBridge() : () => {}
   const stopASR = startASRBridge()
   const stopMateBubble = isMate ? startMateBubbleBridge() : () => {}

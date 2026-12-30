@@ -1,6 +1,7 @@
 import type { ChatMessage, MessageContentPart } from '@shared/types'
 import type { UserInputMessage } from '@shared/dialogue/messages'
 import { resolveSlotConfig } from '@shared/llm/slot'
+import { resolveRolePermissions } from '@shared/app/permissions'
 import { useChatStore } from '@/features/chat/chatStore'
 import { useRoleStore } from '@/features/role/roleStore'
 import { useRoleRuntimeStore } from '@/features/role/roleRuntimeStore'
@@ -424,6 +425,13 @@ function speakDirect(line: string, userText: string): void {
           turnStartedAt: startedAt,
         })
       }
+      if (assistantClientId) {
+        pipelineBus.emit('llm:done', {
+          ok: true,
+          displayText: line,
+          assistantClientId,
+        })
+      }
     })
     .catch(() => {})
 }
@@ -484,6 +492,9 @@ async function askDirector(
   let allowScreen = screenContext
   if (allowScreen) {
     if (cfgAll) {
+      if (!resolveRolePermissions(cfgAll.permissions, input.role.id).screenCapture) {
+        allowScreen = false
+      }
       const mainSlot = resolveSlotConfig(cfgAll.llm, cfgAll.llmPresets, cfgAll.llmSubPresetId, 'main')
       if (mainSlot.config.multimodal === false) allowScreen = false
     }

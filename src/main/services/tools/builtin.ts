@@ -19,6 +19,7 @@ import { getMemoryBlock, recallVerbatim } from '../memory'
 import { memoryDbReady, searchMessages, visibleMessageText } from '../memory/db'
 import { resolveRoleAttachmentPath, SELF_ATTACHMENT_PREFIX } from '../infra/media'
 import { logBus } from '../infra/logBus'
+import { isForegroundExcluded } from '../perception/envContext'
 import { isScreenWatchEnabled, lookAtScreen } from '../perception/screenWatch'
 import {
   SCENE_RECALL_MARKER,
@@ -66,8 +67,11 @@ async function captureFrame(): Promise<string> {
   return `data:image/png;base64,${primary.thumbnail.toPNG().toString('base64')}`
 }
 
+const PRIVACY_BLOCKED_SCREEN_TEXT = '当前前台窗口属于隐私保护范围，已跳过屏幕截图。'
+
 /** 同一时刻只拍一张，并发调用共用这次结果 */
 export async function handleScreenshot(): Promise<string> {
+  if (isForegroundExcluded()) return PRIVACY_BLOCKED_SCREEN_TEXT
   const task = shooting ?? (shooting = captureFrame())
   try {
     return `${SCREENSHOT_MARKER}${await task}`
@@ -78,6 +82,7 @@ export async function handleScreenshot(): Promise<string> {
 
 /** 回看一段时间：优先读常驻视频流拼图；没有可回放的画面时退回此刻一帧，并标明只有一帧 */
 export async function handleLookScreen(seconds: number): Promise<string> {
+  if (isForegroundExcluded()) return PRIVACY_BLOCKED_SCREEN_TEXT
   if (isScreenWatchEnabled()) {
     const shot = await lookAtScreen(seconds * 1000)
     if (shot) return `${SCREEN_SHEET_MARKER}${shot.png}`
@@ -431,7 +436,7 @@ async function handleRecallScene(
   })
   if (rows.length === 0) return '没有找到当时的画面'
 
-  const canSendImage = cfg.llm.multimodal === true
+  const canSendImage = cfg.llm.multimodal !== false
   if (canSendImage) {
     for (const row of rows) {
       const urls = extractAttachmentUrlsFromRow(row)
@@ -465,8 +470,10 @@ export function registerBuiltinTools(): void {
       {
         name: 'screenshot',
         description:
-          '拍摄用户当前屏幕截图并返回图片，让你直接看到用户正在看的桌面画面。当用户提到屏幕内容、界面报错、当前代码、正在看的网页、画作、游戏画面，或说「看看这个」「帮我看下」等需要视觉画面的语境时使用。',
+          '拍摄用户当前屏幕截图并返回图片，让你直接看到用户正在看的桌面画面。当用户提到屏幕内容、界面报错、当前代码、正在看的网页、画作、游戏画面，或说「看看这个」「帮我看下」「你能看到我的屏幕吗」等需要视觉画面的语境时使用。',
         schema: screenshotSchema,
+        permission: 'screenCapture',
+        requiresVision: true,
       },
       async () => handleScreenshot(),
     ),
@@ -476,6 +483,8 @@ export function registerBuiltinTools(): void {
         description:
           '回看最近一段时间的连续屏幕画面（拼图），或在需要了解刚才发生了什么操作时使用。若只想看此刻屏幕，用 screenshot 更轻量。',
         schema: lookScreenSchema,
+        permission: 'screenCapture',
+        requiresVision: true,
       },
       async (args) => handleLookScreen(args.seconds),
     ),
@@ -485,6 +494,7 @@ export function registerBuiltinTools(): void {
         description:
           '按文件名在用户的文档/下载/桌面目录搜索文件（只读，不读取文件内容）。query 支持文件名关键词或 glob 通配符（* ?）。',
         schema: localFileSearchSchema,
+        permission: 'fileSearch',
       },
       async (args) => handleLocalFileSearch(args.query, args.maxResults),
     ),
@@ -494,6 +504,7 @@ export function registerBuiltinTools(): void {
         description:
           '联网搜索。返回带标题、链接、摘要的结果列表。用户问时效性问题或你不确定的事实时使用。搜索专有名词时带上上下文（例如 DeepSeek Super-agent，而不是 Super Agent）；两次结果都不相关就停下来问用户要链接，不要连续换词硬搜。',
         schema: webSearchSchema,
+        permission: 'webAccess',
       },
       async (args) => handleWebSearch(args.query),
     ),
@@ -502,6 +513,7 @@ export function registerBuiltinTools(): void {
         name: 'read_web_page',
         description: '读取一个网页的正文内容（转成纯文本）。配合 web_search 的链接使用，逐次读取。',
         schema: readWebPageSchema,
+        permission: 'webAccess',
       },
       async (args) => handleReadWebPage(args.url),
     ),
@@ -511,6 +523,7 @@ export function registerBuiltinTools(): void {
         description:
           '检索长期记忆（过去的事实、约定、偏好、共同经历）和相关历史原话。用户提到"以前/上次/你还记得"、或问某句话具体怎么说的时使用。记忆简报只是索引，问具体原话、时间、顺序时必须调用本工具查证。返回记忆片段，以及带时间戳和相邻对话的原话；用户限定时间段时用 from/to 传入日期。',
         schema: recallMemorySchema,
+        permission: 'roleActions',
       },
       async (args, ctx) => handleRecallMemory(args.query, args.from, args.to, ctx?.roleId),
     ),
@@ -520,12 +533,15 @@ export function registerBuiltinTools(): void {
         description:
           '回看之前陪伴见证时保存下来的历史屏幕画面与记录。当用户问起之前玩游戏、看视频或做事时屏幕上的具体画面、选项或细节，需要重新看当时的截图时使用。',
         schema: recallSceneSchema,
+        permission: 'roleActions',
       },
       async (args, ctx) => handleRecallScene(args.query, args.from, args.to, ctx?.roleId),
     ),
     actTool,
     changeOutfitTool,
   ]
-  for (const tool of tools) registerTool(tool.def, tool.handle)
+  for (const tool of tools) {
+    registerTool(tool.def, tool.handle, tool.binding ?? { permission: 'roleActions' })
+  }
   logBus.info('tools', `内置工具已注册: ${tools.length} 项`)
 }

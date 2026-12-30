@@ -13,6 +13,7 @@ import type { RoleMode } from '@shared/role/types'
 import { buildSystemPrompt } from '@shared/role/prompt'
 import { IpcChannels } from '@shared/app/ipc-channels'
 import { getErrorMessage } from '@shared/app/errors'
+import { hasAnyEffectivePermission, resolveRolePermissions } from '@shared/app/permissions'
 import { summarizeToolResult } from '@shared/dialogue/toolSummary'
 import type {
   AutonomousSpeakPayload,
@@ -20,7 +21,8 @@ import type {
   RuntimePoolSnapshot,
   RuntimeRoleItem,
 } from '@shared/types'
-import { readConfig, writeConfig } from '../config/store'
+import * as configStore from '../config/store'
+const { readConfig, writeConfig } = configStore
 import { logBus } from '../infra/logBus'
 import { callLLM } from '../llm/client'
 import { getMemoryBlock } from '../memory'
@@ -36,8 +38,12 @@ import {
   saveChatMessages,
   sleepRoleDb,
 } from '../memory/db'
-import { getEnvSnapshot } from '../perception/envContext'
-import { isScreenWatchEnabled, lookAtScreen } from '../perception/screenWatch'
+import { getEnvSnapshotForRole, isForegroundExcluded } from '../perception/envContext'
+import {
+  isScreenWatchEnabled,
+  lookAtScreen,
+  setScreenWatchEnabled,
+} from '../perception/screenWatch'
 import { getOwnedRoleCard, listOwnedRoleCards } from '../role/cardLoader'
 import { saveRoleCard } from '../role/cardWriter'
 import { appendRoleLog } from '../role/roleLogs'
@@ -60,6 +66,7 @@ const poolListeners = new Set<(snap: RuntimePoolSnapshot) => void>()
 let witnessTodayProvider: ((roleId: string) => string | undefined) | null = null
 let focusedRoleId: string | null = null
 let initialized = false
+let unsubConfigWritten: (() => void) | null = null
 
 export function onRuntimePoolChanged(listener: (snap: RuntimePoolSnapshot) => void): () => void {
   poolListeners.add(listener)
@@ -146,8 +153,22 @@ export function getRuntimePoolSnapshot(): RuntimePoolSnapshot {
   }
 }
 
+export function syncScreenWatchWithPermissions(): void {
+  const cfg = readConfig()
+  const candidateIds = new Set<string>()
+  if (focusedRoleId) candidateIds.add(focusedRoleId)
+  if (cfg?.activeRoleId) candidateIds.add(cfg.activeRoleId)
+  for (const id of slots.keys()) candidateIds.add(id)
+  const shouldEnable =
+    candidateIds.size > 0
+      ? hasAnyEffectivePermission(cfg?.permissions, 'screenWatch', [...candidateIds])
+      : (cfg?.permissions?.defaults?.screenWatch ?? cfg?.screen?.watch ?? false)
+  setScreenWatchEnabled(shouldEnable)
+}
+
 function emitPoolChanged(): RuntimePoolSnapshot {
   const snap = getRuntimePoolSnapshot()
+  syncScreenWatchWithPermissions()
   broadcast(IpcChannels.runtime.changed, snap)
   for (const listener of poolListeners) {
     try {
@@ -175,7 +196,11 @@ async function performScreenObservation(
   mood: string,
 ): Promise<void> {
   const roleId = card.id
-  if (isScreenWatchEnabled()) {
+  if (isForegroundExcluded()) return
+  const cfg = readConfig()
+  const perms = resolveRolePermissions(cfg.permissions, roleId)
+  const effectiveMultimodal = card.llm?.multimodal ?? cfg.llm.multimodal
+  if (perms.screenWatch && effectiveMultimodal !== false && isScreenWatchEnabled()) {
     try {
       const shot = await lookAtScreen(1200)
       if (shot?.png) {
@@ -213,15 +238,17 @@ async function performScreenObservation(
   }
 
   let fallback = thought
-  try {
-    const env = getEnvSnapshot()
-    if (env.game) {
-      fallback = `${thought}（注意到对方正在玩 ${env.game.name}）`
-    } else if (env.foreground?.title) {
-      fallback = `${thought}（当前前台窗口：${env.foreground.app} - ${env.foreground.title.slice(0, 80)}）`
+  if (perms.foregroundWindow) {
+    try {
+      const env = getEnvSnapshotForRole(roleId)
+      if (env.game) {
+        fallback = `${thought}（注意到对方正在玩 ${env.game.name}）`
+      } else if (env.foreground?.title) {
+        fallback = `${thought}（当前前台窗口：${env.foreground.app} - ${env.foreground.title.slice(0, 80)}）`
+      }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
   }
   appendLifeLog(roleId, {
     kind: 'observation',
@@ -261,6 +288,15 @@ async function performLifeAction(
   }
 
   if (action.type === 'search_interest') {
+    if (!resolveRolePermissions(readConfig().permissions, roleId).webAccess) {
+      appendLifeLog(roleId, {
+        kind: 'thought',
+        title: '',
+        content: thought,
+        mood,
+      })
+      return
+    }
     appendRoleLog(roleId, {
       level: 'info',
       scope: 'life',
@@ -397,21 +433,30 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       (await getMemoryBlock(roleId, currentState.currentActivity || card.name, false).catch(() => null)) ??
       undefined
 
+    const fullCfg = readConfig()
+    const perms = resolveRolePermissions(fullCfg.permissions, roleId)
+    const effectiveMultimodal = card.llm?.multimodal ?? fullCfg.llm.multimodal
     let activeWindowTitle: string | undefined
     let userIdleSec: number | undefined
     try {
-      const env = getEnvSnapshot()
-      activeWindowTitle = env.game
-        ? `${env.game.name}${env.game.fullscreen ? '（全屏游戏）' : ''}`
-        : env.foreground
-          ? `${env.foreground.app} - ${env.foreground.title}`.slice(0, 100)
-          : undefined
+      const env = getEnvSnapshotForRole(roleId)
+      if (perms.foregroundWindow) {
+        activeWindowTitle = env.game
+          ? `${env.game.name}${env.game.fullscreen ? '（全屏游戏）' : ''}`
+          : env.foreground
+            ? `${env.foreground.app} - ${env.foreground.title}`.slice(0, 100)
+            : undefined
+      }
       userIdleSec = env.idleSeconds
     } catch {
       /* ignore env snapshot errors */
     }
 
-    const companionTools = getToolDefinitions('companion')
+    const companionTools = getToolDefinitions('companion', {
+      roleId,
+      multimodal: effectiveMultimodal,
+    })
+    const toolNames = new Set(companionTools.map((t) => t.function.name))
     const staticCaps = card.staticCapabilities
     const staticSystemPrompt = buildSystemPrompt(
       card,
@@ -419,7 +464,7 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       undefined,
       companionTools.length > 0,
       staticCaps?.expressions ?? [],
-      { omitDynamic: true, motionLabels: staticCaps?.motionLabels },
+      { omitDynamic: true, motionLabels: staticCaps?.motionLabels, toolNames },
     )
     const summaryTexts = listSummaries(roleId).map((s) => s.text)
     const unarchivedHistory = listUnarchivedMessages(roleId).map((r) =>
@@ -435,7 +480,12 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
     const observedRecently = recentLogs
       .slice(-2)
       .some((item) => item.kind === 'observation' && now - item.ts < 5 * 60_000)
-    const canObserveScreen = isScreenWatchEnabled() && !observedRecently
+    const canObserveScreen =
+      perms.screenWatch &&
+      effectiveMultimodal !== false &&
+      isScreenWatchEnabled() &&
+      !observedRecently &&
+      !isForegroundExcluded()
     const lifeTailPrompt = buildSharedPrefixLifeTail({
       now,
       roleName: card.displayName ?? card.name,
@@ -445,7 +495,7 @@ export async function executeLifeTick(roleId: string, force = false): Promise<bo
       recentLifeLogs: recentLogs,
       activeWindowTitle,
       userIdleSec,
-      witnessToday: witnessTodayProvider?.(roleId),
+      witnessToday: perms.witness ? witnessTodayProvider?.(roleId) : undefined,
       availableOutfits: outfits,
       canSpeakToUser,
       canObserveScreen,
@@ -668,10 +718,21 @@ export async function initRoleRuntimePool(): Promise<RuntimePoolSnapshot> {
       await setRoleRunningInPool(card.id, true, { startLifePaused: true })
     }
   }
+  unsubConfigWritten?.()
+  try {
+    unsubConfigWritten = configStore.onConfigWritten(() => {
+      syncScreenWatchWithPermissions()
+    })
+  } catch {
+    unsubConfigWritten = null
+  }
+  syncScreenWatchWithPermissions()
   return getRuntimePoolSnapshot()
 }
 
 export function shutdownRoleRuntimePool(): void {
+  unsubConfigWritten?.()
+  unsubConfigWritten = null
   for (const [roleId, slot] of slots.entries()) {
     slot.disposed = true
     clearSlotTimer(slot)

@@ -62,8 +62,8 @@ const saveDraftIpcSchema = z.object({
   }),
   voice: z
     .object({
-      engine: z.enum(['fish', 'gpt-sovits', 'genie', 'none']).optional(),
-      fishReferenceId: z.string().max(128).optional(),
+      mode: z.enum(['none', 'sample', 'cloud']).optional(),
+      cloudVoice: z.string().max(128).optional(),
       referenceAudioRelPath: z.string().max(256).optional(),
       referenceText: z.string().max(1000).optional(),
       language: z.string().max(16).optional(),

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Eye, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Eye, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox, CheckboxIndicator } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,7 @@ import { getErrorMessage } from '@shared/app/errors'
 interface WitnessSettingsProps {
   config: AppConfig | null
   onSave: (next: Partial<AppConfig>) => Promise<void>
+  embeddedInPermissions?: boolean
 }
 
 function formatBytes(bytes: number): string {
@@ -24,7 +25,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
-export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
+export function WitnessSettings({
+  config,
+  onSave,
+  embeddedInPermissions = false,
+}: WitnessSettingsProps): React.JSX.Element {
   const initial = config?.witness ?? DEFAULT_WITNESS_CONFIG
   const [enabled, setEnabled] = React.useState(initial.enabled)
   const [captureIntervalSec, setCaptureIntervalSec] = React.useState(String(initial.captureIntervalSec))
@@ -40,6 +45,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
   const [hint, setHint] = React.useState<string | null>(null)
 
   const refreshDisplays = React.useCallback(async () => {
+    if (typeof window === 'undefined') return
     try {
       const res = await window.opengal.witness?.listDisplays?.()
       if (res?.success && Array.isArray(res.data)) setDisplays(res.data)
@@ -49,6 +55,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
   }, [])
 
   const refreshUsage = React.useCallback(async () => {
+    if (typeof window === 'undefined') return
     try {
       const res = await window.opengal.witness?.framesUsage?.()
       if (res?.success && Array.isArray(res.data)) setUsageList(res.data)
@@ -58,6 +65,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
   }, [])
 
   React.useEffect(() => {
+    if (typeof window === 'undefined') return
     void refreshDisplays()
     void refreshUsage()
     void window.opengal.witness?.status?.().then((res) => {
@@ -81,19 +89,20 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
   async function saveWitness(overrides: Partial<WitnessConfig> = {}): Promise<void> {
     const next: WitnessConfig = {
       enabled: overrides.enabled ?? enabled,
+      paused: overrides.paused ?? config?.witness.paused ?? false,
       captureIntervalSec:
         overrides.captureIntervalSec ?? (Number(captureIntervalSec) || DEFAULT_WITNESS_CONFIG.captureIntervalSec),
       judgeIntervalSec:
         overrides.judgeIntervalSec ?? (Number(judgeIntervalSec) || DEFAULT_WITNESS_CONFIG.judgeIntervalSec),
       displayIds: overrides.displayIds ?? displayIds,
-      excludeKeywords: overrides.excludeKeywords ?? excludeKeywords,
+      excludeKeywords: overrides.excludeKeywords ?? (config?.witness.excludeKeywords ?? excludeKeywords),
       sessionGapMin: config?.witness?.sessionGapMin ?? DEFAULT_WITNESS_CONFIG.sessionGapMin,
     }
     setHint(null)
     try {
       await onSave({ witness: next })
     } catch (err) {
-      setHint(`保存失败：${getErrorMessage(err)}`)
+      setHint(`未生效：${getErrorMessage(err)}`)
     }
   }
 
@@ -115,68 +124,84 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
   }
 
   async function handleClearFrames(roleId: string): Promise<void> {
+    if (typeof window === 'undefined') return
     setClearingRoleId(roleId)
     setHint(null)
     try {
       const res = await window.opengal.witness.clearFrames(roleId)
       if (!res.success || !res.data) {
-        setHint(res.error || '清除失败')
+        setHint(res.error || '清除未完成')
       } else {
         setHint(`已清除 ${res.data.deletedFiles} 张画面，释放 ${formatBytes(res.data.freedBytes)}`)
         await refreshUsage()
       }
     } catch (err) {
-      setHint(`清除失败：${getErrorMessage(err)}`)
+      setHint(`清除未完成：${getErrorMessage(err)}`)
     } finally {
       setClearingRoleId(null)
       setConfirmRoleId(null)
     }
   }
 
-  const visionReady = config?.llm.multimodal === true
+  const visionReady = config?.llm.multimodal !== false
 
   return (
     <div className="space-y-3 border-t border-border/50 pt-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <Eye className="size-4" /> 陪伴见证
+          <Eye className="size-4 text-muted-foreground" />
+          <span>{embeddedInPermissions ? '陪伴见证采样与画面' : '陪伴见证'}</span>
         </div>
-        {liveStatus?.active && (
+        {liveStatus?.active ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs text-foreground">
             <span className="size-1.5 rounded-full bg-online" />
             {liveStatus.currentActivity ? `见证中：${liveStatus.currentActivity}` : '见证中'}
           </span>
-        )}
+        ) : liveStatus?.reason === 'paused-user' || config?.witness.paused ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void saveWitness({ paused: false })}
+          >
+            <Play className="size-3.5" />
+            继续见证
+          </Button>
+        ) : null}
       </div>
 
-      <div className="flex items-center gap-2">
-        <label className="text-xs font-medium text-muted-foreground">开启陪伴见证</label>
-        <span className="relative inline-flex">
-          <Checkbox
-            checked={enabled}
-            onChange={(e) => {
-              const next = e.target.checked
-              setEnabled(next)
-              void saveWitness({ enabled: next })
-            }}
-          />
-          <CheckboxIndicator />
-        </span>
-      </div>
+      {!embeddedInPermissions ? (
+        <>
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-muted-foreground">开启陪伴见证</label>
+            <span className="relative inline-flex">
+              <Checkbox
+                checked={enabled}
+                onChange={(e) => {
+                  const next = e.target.checked
+                  setEnabled(next)
+                  void saveWitness({ enabled: next, ...(next ? { paused: false } : {}) })
+                }}
+              />
+              <CheckboxIndicator />
+            </span>
+          </div>
 
-      <p className="text-xs text-muted-foreground">
-        角色醒着时定期观察所选屏幕，把重要瞬间、游戏选择与经历记入长期记忆，以后问起能回忆当时的内容和画面。
-      </p>
+          <p className="text-xs text-muted-foreground">
+            角色醒着时定期观察所选屏幕，把重要瞬间、游戏选择与经历记入长期记忆，以后问起能回忆当时的内容和画面。
+          </p>
+        </>
+      ) : null}
 
       {!visionReady && (
         <div className="rounded-md border border-border bg-secondary/70 px-3 py-2 text-xs text-foreground">
-          当前主模型不能识图，见证不会启动
+          当前主模型不能识图，陪伴见证不会启动。
         </div>
       )}
 
       {visionReady && liveStatus?.reason === 'paused-errors' && (
         <div className="rounded-md border border-border bg-secondary/70 px-3 py-2 text-xs text-foreground">
-          连续多次分析失败，见证已暂停，检查主模型后重新勾选即可恢复。
+          连续多次画面分析未成功，陪伴见证已暂停，检查主模型后重新开启即可恢复。
         </div>
       )}
 
@@ -184,14 +209,16 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground">截图间隔（秒，3-60）</label>
           <Input
+            className="font-mono tabular-nums"
             value={captureIntervalSec}
             onChange={(e) => setCaptureIntervalSec(e.target.value.replace(/\D/g, ''))}
             onBlur={() => void saveWitness()}
           />
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">判断间隔（秒，60-600）</label>
+          <label className="text-xs font-medium text-muted-foreground">整理间隔（秒，60-600）</label>
           <Input
+            className="font-mono tabular-nums"
             value={judgeIntervalSec}
             onChange={(e) => setJudgeIntervalSec(e.target.value.replace(/\D/g, ''))}
             onBlur={() => void saveWitness()}
@@ -201,7 +228,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-muted-foreground">看哪些屏幕</label>
+          <label className="text-xs font-medium text-muted-foreground">观察哪些屏幕</label>
           <button
             type="button"
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
@@ -210,7 +237,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
             <RefreshCw className="size-3" /> 刷新
           </button>
         </div>
-        <p className="text-xs text-muted-foreground">未勾选时默认只看主屏。</p>
+        <p className="text-xs text-muted-foreground">未勾选时默认只观察主屏。</p>
         {displays.length > 0 && (
           <div className="geist-surface divide-y divide-border">
             {displays.map((d) => {
@@ -235,47 +262,50 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
         )}
       </div>
 
-      <div className="space-y-2">
-        <label className="text-xs font-medium text-muted-foreground">不记录的窗口关键词</label>
-        <p className="text-xs text-muted-foreground">
-          前台程序名或窗口标题包含以下任意关键词时跳过截图。
-        </p>
-        <div className="flex gap-2">
-          <Input
-            value={newKeyword}
-            onChange={(e) => setNewKeyword(e.target.value)}
-            placeholder="例如：密码、网银、微信"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') addKeyword()
-            }}
-          />
-          <Button type="button" size="sm" variant="outline" onClick={addKeyword}>
-            <Plus className="size-3.5" />
-          </Button>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {excludeKeywords.map((kw) => (
-            <span
-              key={kw}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-2 py-0.5 text-xs"
-            >
-              <span>{kw}</span>
-              <button
-                type="button"
-                title="移除"
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => {
-                  const next = excludeKeywords.filter((item) => item !== kw)
-                  setExcludeKeywords(next)
-                  void saveWitness({ excludeKeywords: next })
-                }}
+      {!embeddedInPermissions ? (
+        <div className="space-y-2">
+          <label className="text-xs font-medium text-muted-foreground">不记录的窗口关键词</label>
+          <p className="text-xs text-muted-foreground">
+            前台程序名或窗口标题包含以下任意关键词时跳过截图。
+          </p>
+          <div className="flex gap-2">
+            <Input
+              value={newKeyword}
+              onChange={(e) => setNewKeyword(e.target.value)}
+              placeholder="例如：密码、网银、微信"
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'Enter') addKeyword()
+              }}
+            />
+            <Button type="button" size="sm" variant="outline" onClick={addKeyword}>
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {excludeKeywords.map((kw) => (
+              <span
+                key={kw}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-2 py-0.5 text-xs"
               >
-                <Trash2 className="size-3" />
-              </button>
-            </span>
-          ))}
+                <span>{kw}</span>
+                <button
+                  type="button"
+                  title="移除"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => {
+                    const next = excludeKeywords.filter((item) => item !== kw)
+                    setExcludeKeywords(next)
+                    void saveWitness({ excludeKeywords: next })
+                  }}
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -289,7 +319,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
           </button>
         </div>
         {usageList.length === 0 ? (
-          <p className="text-xs text-muted-foreground">暂无角色</p>
+          <p className="text-xs text-muted-foreground">暂无已保存的见证画面</p>
         ) : (
           <div className="geist-surface divide-y divide-border text-xs">
             {usageList.map((item) => (
@@ -297,7 +327,7 @@ export function WitnessSettings({ config, onSave }: WitnessSettingsProps) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-medium">{item.roleName}</span>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="tabular-nums text-muted-foreground">
+                    <span className="font-mono tabular-nums text-muted-foreground">
                       {item.fileCount} 张 · {formatBytes(item.bytes)}
                     </span>
                     <Button

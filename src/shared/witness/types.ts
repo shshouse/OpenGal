@@ -12,7 +12,7 @@ export interface WitnessDisplayInfo {
 export interface WitnessStatus {
   active: boolean
   enabled: boolean
-  reason?: 'disabled' | 'no-running-role' | 'no-vision-model' | 'paused-errors'
+  reason?: 'disabled' | 'no-running-role' | 'no-vision-model' | 'paused-errors' | 'paused-user'
   currentActivity?: string
   startedAt?: number
 }

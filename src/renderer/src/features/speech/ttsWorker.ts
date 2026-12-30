@@ -15,14 +15,20 @@ let tracedTurn = 0
 let firstTtsStartLogged = false
 let firstTtsEndLogged = false
 
+const MAX_TRACKED_TURNS = 16
+const SPOKEN_TEXT_RE = /[\p{L}\p{N}]/u
+
 interface PendingTurnAudio {
   roleId: string
   clientId: string
+  pendingSegments: number
+  incomplete: boolean
   llmDone: boolean
   chunks: Array<{ audio: Uint8Array; mimeType: string }>
 }
 
-let pendingTurnAudio: PendingTurnAudio | null = null
+const pendingTurns = new Map<string, PendingTurnAudio>()
+let latestTurnClientId: string | null = null
 
 function logLatency(stage: string, start: number): void {
   useLogsStore
@@ -37,17 +43,18 @@ function reportTTSError(message: string): void {
   useLogsStore.getState().appendLocal('warn', 'tts-worker', `语音合成失败: ${message}`)
 }
 
-async function flushPendingTurnAudioIfReady(): Promise<void> {
-  if (!pendingTurnAudio || !pendingTurnAudio.llmDone || processing || queue.length > 0) return
-  const snap = pendingTurnAudio
-  pendingTurnAudio = null
-  if (snap.chunks.length === 0 || !window.opengal?.tts?.saveVoice) return
+async function maybeFlushTurnAudio(turn: PendingTurnAudio): Promise<void> {
+  if (!turn.llmDone || turn.pendingSegments > 0) return
+  if (pendingTurns.get(turn.clientId) !== turn) return
+  pendingTurns.delete(turn.clientId)
+  if (latestTurnClientId === turn.clientId) latestTurnClientId = null
+  if (turn.incomplete || turn.chunks.length === 0 || !window.opengal?.tts?.saveVoice) return
   try {
-    const encoded = await encodeSegmentsToRoleVoiceArchive(snap.chunks)
+    const encoded = await encodeSegmentsToRoleVoiceArchive(turn.chunks)
     if (!encoded) return
     await window.opengal.tts.saveVoice({
-      roleId: snap.roleId,
-      clientId: snap.clientId,
+      roleId: turn.roleId,
+      clientId: turn.clientId,
       audio: encoded.bytes,
       ext: encoded.ext,
       durationMs: encoded.durationMs,
@@ -59,9 +66,18 @@ async function flushPendingTurnAudioIfReady(): Promise<void> {
 
 function clearQueue(): void {
   queue = []
-  pendingTurnAudio = null
+  pendingTurns.clear()
+  latestTurnClientId = null
   cancelSilentSleep()
   useLogsStore.getState().appendLocal('info', 'tts-worker', 'TTS 队列已清空')
+}
+
+export function interruptTTSWorker(options?: { cancelRemote?: boolean }): void {
+  clearQueue()
+  drainGen++
+  if (options?.cancelRemote !== false) {
+    void window.opengal.tts.cancel().catch(() => {})
+  }
 }
 
 export function isTTSBusy(): boolean {
@@ -73,29 +89,54 @@ export function startTTSWorker(): () => void {
   bound = true
 
   const offDialog = pipelineBus.on('llm:dialog', (msg) => {
+    const speech = (msg.text || '').trim()
+    if (speech && msg.roleId && msg.assistantClientId) {
+      let turn = pendingTurns.get(msg.assistantClientId)
+      if (!turn) {
+        if (pendingTurns.size >= MAX_TRACKED_TURNS) {
+          const oldestKey = pendingTurns.keys().next().value
+          if (oldestKey !== undefined) {
+            pendingTurns.delete(oldestKey)
+            if (latestTurnClientId === oldestKey) latestTurnClientId = null
+          }
+        }
+        turn = {
+          roleId: msg.roleId,
+          clientId: msg.assistantClientId,
+          pendingSegments: 0,
+          incomplete: false,
+          llmDone: false,
+          chunks: [],
+        }
+        pendingTurns.set(msg.assistantClientId, turn)
+      }
+      turn.pendingSegments += 1
+      latestTurnClientId = msg.assistantClientId
+    }
     queue.push(msg)
     void drainQueue()
   })
 
   const offDone = pipelineBus.on('llm:done', (msg) => {
-    if (msg.ok && pendingTurnAudio) {
-      pendingTurnAudio.llmDone = true
-      void flushPendingTurnAudioIfReady()
-    } else {
-      pendingTurnAudio = null
+    const targetId = msg.assistantClientId ?? latestTurnClientId
+    if (!targetId) return
+    const turn = pendingTurns.get(targetId)
+    if (!turn) return
+    if (!msg.ok) {
+      pendingTurns.delete(targetId)
+      if (latestTurnClientId === targetId) latestTurnClientId = null
+      return
     }
+    turn.llmDone = true
+    void maybeFlushTurnAudio(turn)
   })
 
   const offAbort = pipelineBus.on('pipeline:abort', () => {
-    clearQueue()
-    drainGen++
-    void window.opengal.tts.cancel().catch(() => {})
+    interruptTTSWorker()
   })
 
   const offUserInput = pipelineBus.on('user:input', () => {
-    clearQueue()
-    drainGen++
-    void window.opengal.tts.cancel().catch(() => {})
+    interruptTTSWorker()
   })
 
   unsubscribers = [offDialog, offDone, offAbort, offUserInput]
@@ -105,7 +146,8 @@ export function startTTSWorker(): () => void {
 export function stopTTSWorker(): void {
   drainGen++
   queue = []
-  pendingTurnAudio = null
+  pendingTurns.clear()
+  latestTurnClientId = null
   cancelSilentSleep()
   void window.opengal.tts.cancel().catch(() => {})
   for (const off of unsubscribers) off()
@@ -130,7 +172,7 @@ async function drainQueue(): Promise<void> {
         firstTtsStartLogged = true
         logLatency('ttsStart', msg.turnStartedAt)
       }
-      const out = await synthesize(msg)
+      const out = await synthesize(msg, gen)
       if (!firstTtsEndLogged && msg.turnStartedAt) {
         firstTtsEndLogged = true
         logLatency('ttsEnd', msg.turnStartedAt)
@@ -145,8 +187,6 @@ async function drainQueue(): Promise<void> {
     processing = false
     if (queue.length > 0) {
       void drainQueue()
-    } else {
-      void flushPendingTurnAudioIfReady()
     }
   }
 }
@@ -174,7 +214,7 @@ function cancelSilentSleep(): void {
   resolve?.()
 }
 
-async function synthesize(msg: LLMDialogMessage): Promise<TTSOutputMessage> {
+async function synthesize(msg: LLMDialogMessage, gen: number): Promise<TTSOutputMessage> {
   const speech = (msg.text || '').trim()
   if (!speech) {
     return {
@@ -194,36 +234,51 @@ async function synthesize(msg: LLMDialogMessage): Promise<TTSOutputMessage> {
   }
 
   let audioUrl = ''
+  let chunkRecorded = false
+  let wasSkipped = false
   try {
     const result = await window.opengal.tts.speak({
       text: speech,
       ...(msg.emotion ? { emotion: msg.emotion } : {}),
       roleCardId: msg.roleId,
     })
-    if (result.success && result.data) {
-      if (!result.data.skipped) {
-        audioUrl = URL.createObjectURL(new Blob([result.data.audio], { type: result.data.mimeType }))
-        if (msg.roleId && msg.assistantClientId && result.data.audio.byteLength > 0) {
-          if (!pendingTurnAudio || pendingTurnAudio.clientId !== msg.assistantClientId) {
-            pendingTurnAudio = {
-              roleId: msg.roleId,
-              clientId: msg.assistantClientId,
-              llmDone: false,
-              chunks: [],
+    if (gen === drainGen) {
+      if (result.success && result.data) {
+        if (result.data.skipped) {
+          wasSkipped = true
+        } else {
+          audioUrl = URL.createObjectURL(new Blob([result.data.audio], { type: result.data.mimeType }))
+          if (msg.roleId && msg.assistantClientId && result.data.audio.byteLength > 0) {
+            const turn = pendingTurns.get(msg.assistantClientId)
+            if (turn) {
+              turn.chunks.push({
+                audio: result.data.audio,
+                mimeType: result.data.mimeType,
+              })
+              chunkRecorded = true
             }
           }
-          pendingTurnAudio.chunks.push({
-            audio: result.data.audio,
-            mimeType: result.data.mimeType,
-          })
         }
+        hasWarnedThisSession = false
+      } else if (result.error && !/disabled/i.test(result.error)) {
+        reportTTSError(result.error)
       }
-      hasWarnedThisSession = false
-    } else if (result.error && !/disabled/i.test(result.error)) {
-      reportTTSError(result.error)
     }
   } catch (err) {
-    reportTTSError(getErrorMessage(err))
+    if (gen === drainGen) {
+      reportTTSError(getErrorMessage(err))
+    }
+  } finally {
+    if (gen === drainGen && msg.roleId && msg.assistantClientId) {
+      const turn = pendingTurns.get(msg.assistantClientId)
+      if (turn) {
+        if (!chunkRecorded && (wasSkipped || SPOKEN_TEXT_RE.test(speech))) {
+          turn.incomplete = true
+        }
+        turn.pendingSegments = Math.max(0, turn.pendingSegments - 1)
+        void maybeFlushTurnAudio(turn)
+      }
+    }
   }
 
   return {

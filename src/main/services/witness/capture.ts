@@ -3,7 +3,13 @@ import type { WitnessConfig } from '@shared/app/config'
 import { CHANGE_FLOOR } from '@shared/presence/screen'
 import { getErrorMessage } from '@shared/app/errors'
 import { logBus } from '../infra/logBus'
-import { isScreenLocked, sampleForegroundNow } from '../perception/envContext'
+import {
+  isScreenLocked,
+  sampleForegroundNow,
+  shouldExcludeWindow,
+} from '../perception/envContext'
+
+export { shouldExcludeWindow }
 import {
   listWitnessDisplays,
   witnessClose,
@@ -19,20 +25,6 @@ import {
 
 const DATA_URL_JPEG_PREFIX = 'data:image/jpeg;base64,'
 const MAX_SPOOL_SECONDS = 2 * 3600
-
-export function shouldExcludeWindow(
-  fg: { app: string; title: string } | null,
-  keywords: readonly string[],
-): boolean {
-  if (!fg || keywords.length === 0) return false
-  const haystack = `${fg.app} ${fg.title}`.toLowerCase()
-  if (!haystack.trim()) return false
-  for (const kw of keywords) {
-    const clean = kw.trim().toLowerCase()
-    if (clean && haystack.includes(clean)) return true
-  }
-  return false
-}
 
 function decodeJpegDataUrl(dataUrl: string): Buffer | null {
   if (dataUrl.startsWith(DATA_URL_JPEG_PREFIX)) {

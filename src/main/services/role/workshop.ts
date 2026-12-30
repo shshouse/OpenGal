@@ -4,6 +4,7 @@ import path from 'node:path'
 import { BrowserWindow, dialog, shell } from 'electron'
 import {
   isSafePublicHttpsUrl,
+  normalizeWorkshopVoice,
   validatePublishCompliance,
   type WorkshopDraft,
 } from '@shared/extension/workshop'
@@ -58,31 +59,33 @@ function broadcastDraftUpdate(draft: WorkshopDraft): void {
   }
 }
 
+function readDraftFile(file: string): WorkshopDraft | null {
+  if (!fs.existsSync(file)) return null
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf-8')) as WorkshopDraft & { voice?: unknown }
+    return {
+      ...raw,
+      voice: normalizeWorkshopVoice(raw.voice),
+    }
+  } catch {
+    return null
+  }
+}
+
 export function listWorkshopDrafts(dataRoot = getDataRoot()): WorkshopDraft[] {
   const root = getWorkshopRoot(dataRoot)
   const out: WorkshopDraft[] = []
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
-    const file = path.join(root, entry.name, DRAFT_FILE)
-    if (!fs.existsSync(file)) continue
-    try {
-      out.push(JSON.parse(fs.readFileSync(file, 'utf-8')) as WorkshopDraft)
-    } catch {
-      continue
-    }
+    const parsed = readDraftFile(path.join(root, entry.name, DRAFT_FILE))
+    if (parsed) out.push(parsed)
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export function getWorkshopDraft(draftId: string, dataRoot = getDataRoot()): WorkshopDraft | null {
   const dir = safeDraftDir(draftId, dataRoot)
-  const file = path.join(dir, DRAFT_FILE)
-  if (!fs.existsSync(file)) return null
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf-8')) as WorkshopDraft
-  } catch {
-    return null
-  }
+  return readDraftFile(path.join(dir, DRAFT_FILE))
 }
 
 export interface SaveWorkshopDraftInput {
@@ -138,29 +141,11 @@ export function saveWorkshopDraft(
     ...(input.avatar !== undefined
       ? input.avatar ? { avatar: input.avatar } : {}
       : existing?.avatar ? { avatar: existing.avatar } : {}),
-    voice: {
-      engine: input.voice?.engine ?? existing?.voice.engine ?? 'none',
-      ...(input.voice?.fishReferenceId !== undefined
-        ? { fishReferenceId: input.voice.fishReferenceId }
-        : existing?.voice.fishReferenceId
-          ? { fishReferenceId: existing.voice.fishReferenceId }
-          : {}),
-      ...(input.voice?.referenceAudioRelPath !== undefined
-        ? { referenceAudioRelPath: input.voice.referenceAudioRelPath }
-        : existing?.voice.referenceAudioRelPath
-          ? { referenceAudioRelPath: existing.voice.referenceAudioRelPath }
-          : {}),
-      ...(input.voice?.referenceText !== undefined
-        ? { referenceText: input.voice.referenceText }
-        : existing?.voice.referenceText
-          ? { referenceText: existing.voice.referenceText }
-          : {}),
-      ...(input.voice?.language !== undefined
-        ? { language: input.voice.language }
-        : existing?.voice.language
-          ? { language: existing.voice.language }
-          : {}),
-    },
+    voice: normalizeWorkshopVoice({
+      ...existing?.voice,
+      ...input.voice,
+      mode: input.voice?.mode ?? existing?.voice.mode ?? 'none',
+    }),
     provenance: {
       kind: input.provenance?.kind ?? existing?.provenance.kind ?? 'local-personal',
       license: input.provenance?.license ?? existing?.provenance.license ?? '',
@@ -241,7 +226,7 @@ export async function downloadDraftAssetFromUrl(
     fs.mkdirSync(path.join(dir, 'voice'), { recursive: true })
     fs.writeFileSync(path.join(dir, rel), buf)
     draft.voice.referenceAudioRelPath = rel
-    if (draft.voice.engine === 'none') draft.voice.engine = 'gpt-sovits'
+    if (draft.voice.mode === 'none') draft.voice.mode = 'sample'
   }
 
   draft.updatedAt = Date.now()
@@ -288,7 +273,7 @@ export async function pickLocalDraftAsset(
     fs.mkdirSync(path.join(dir, 'voice'), { recursive: true })
     fs.copyFileSync(sourceFile, path.join(dir, rel))
     draft.voice.referenceAudioRelPath = rel
-    if (draft.voice.engine === 'none') draft.voice.engine = 'gpt-sovits'
+    if (draft.voice.mode === 'none') draft.voice.mode = 'sample'
   }
 
   draft.updatedAt = Date.now()
@@ -354,29 +339,27 @@ function buildManifestFromDraft(
     provenance: draft.provenance,
   }
 
-  if (draft.voice.engine !== 'none') {
+  if (draft.voice.mode === 'cloud') {
     manifest.voice = {
-      engine: draft.voice.engine,
-      config: 'voice/config.json',
+      engine: 'openai-tts',
+      ...(draft.voice.cloudVoice ? { cloudVoice: draft.voice.cloudVoice } : {}),
+    }
+  } else if (draft.voice.mode === 'sample') {
+    const referenceAudio =
+      includeBinaryAssets && draft.voice.referenceAudioRelPath
+        ? `voice/${path.basename(draft.voice.referenceAudioRelPath)}`
+        : undefined
+    const referenceText = draft.voice.referenceText?.trim() || undefined
+    const referenceLanguage = (draft.voice.language || draft.language || '').trim() || undefined
+    if (referenceAudio || referenceText) {
+      manifest.voice = {
+        ...(referenceAudio ? { referenceAudio } : {}),
+        ...(referenceText ? { referenceText } : {}),
+        ...(referenceLanguage ? { referenceLanguage } : {}),
+      }
     }
   }
   return manifest
-}
-
-function writeVoiceConfigIfPresent(draft: WorkshopDraft, targetRoot: string, includeAudio: boolean): void {
-  if (draft.voice.engine === 'none') return
-  const voiceDir = path.join(targetRoot, 'voice')
-  fs.mkdirSync(voiceDir, { recursive: true })
-  const config: Record<string, unknown> = {
-    engine: draft.voice.engine,
-    ...(draft.voice.fishReferenceId ? { referenceId: draft.voice.fishReferenceId } : {}),
-    ...(draft.voice.referenceText ? { promptText: draft.voice.referenceText } : {}),
-    ...(draft.voice.language ? { promptLanguage: draft.voice.language } : {}),
-  }
-  if (includeAudio && draft.voice.referenceAudioRelPath) {
-    config.promptAudio = path.basename(draft.voice.referenceAudioRelPath)
-  }
-  fs.writeFileSync(path.join(voiceDir, 'config.json'), JSON.stringify(config, null, 2) + LF, 'utf-8')
 }
 
 function copyDirectoryContents(srcDir: string, destDir: string): void {
@@ -404,8 +387,9 @@ export function finalizeWorkshopDraftToRole(
   const targetDir = path.join(ensureRolesRoot(dataRoot), allocateRoleFolder(dataRoot, draft.displayName || draft.name))
   fs.mkdirSync(targetDir, { recursive: true })
   copyDirectoryContents(path.join(draftDir, 'sprites'), path.join(targetDir, 'sprites'))
-  copyDirectoryContents(path.join(draftDir, 'voice'), path.join(targetDir, 'voice'))
-  writeVoiceConfigIfPresent(draft, targetDir, true)
+  if (draft.voice.mode === 'sample') {
+    copyDirectoryContents(path.join(draftDir, 'voice'), path.join(targetDir, 'voice'))
+  }
   fs.writeFileSync(path.join(targetDir, 'opengal.json'), JSON.stringify(manifest, null, 2) + LF, 'utf-8')
   writeRoleMeta(targetDir, {
     roleId,
@@ -450,11 +434,11 @@ export function exportDraftAsModPack(
       buildPlaceholderPortraitSvg(draft.displayName, draft.color),
       'utf-8',
     )
-    writeVoiceConfigIfPresent(draft, modPath, false)
   } else {
     copyDirectoryContents(path.join(draftDir, 'sprites'), path.join(modPath, 'sprites'))
-    copyDirectoryContents(path.join(draftDir, 'voice'), path.join(modPath, 'voice'))
-    writeVoiceConfigIfPresent(draft, modPath, true)
+    if (draft.voice.mode === 'sample') {
+      copyDirectoryContents(path.join(draftDir, 'voice'), path.join(modPath, 'voice'))
+    }
   }
 
   const manifest = buildManifestFromDraft(draft, slug, !compliance.recipeOnly)

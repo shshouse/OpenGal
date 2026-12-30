@@ -47,6 +47,7 @@ export interface LLMTurnDoneMessage {
   ok: boolean
   error?: string
   displayText?: string
+  assistantClientId?: string
 }
 
 export interface RoleSessionSendInput {

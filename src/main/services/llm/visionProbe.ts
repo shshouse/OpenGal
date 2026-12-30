@@ -88,6 +88,15 @@ export function visionCheckKey(cfg: Pick<LLMConfig, 'baseURL' | 'modelName'>): s
   return `${cfg.baseURL.trim()}|${cfg.modelName.trim()}`
 }
 
+export function shouldAutoProbeVision(cfg: LLMConfig): boolean {
+  const baseURL = cfg.baseURL?.trim()
+  const apiKey = cfg.apiKey?.trim()
+  const modelName = cfg.modelName?.trim()
+  if (!baseURL || !apiKey || !modelName) return false
+  if (cfg.multimodalSource === 'manual') return false
+  return cfg.visionCheckedFor !== visionCheckKey(cfg)
+}
+
 export function classifyProbeResult(outcome: VisionProbeOutcome): VisionProbeResult {
   if (outcome.ok) {
     const text = outcome.reply.trim()
@@ -123,7 +132,7 @@ export async function probeVision(cfg: LLMConfig): Promise<VisionProbeResult> {
   const url = `${baseURL.replace(/\/+$/, '')}/chat/completions`
   // 不走 OpenAIAdapter.chat：后者在非流式无工具请求中会强制加 response_format: json_object，
   // 部分兼容服务在提示词未提 json 时直接返回 400，会把支持识图的模型误判为不支持。
-  const body: Record<string, unknown> = {
+  const baseBody: Record<string, unknown> = {
     model: modelName,
     messages: [
       {
@@ -137,12 +146,14 @@ export async function probeVision(cfg: LLMConfig): Promise<VisionProbeResult> {
     max_tokens: 64,
     temperature: 0,
   }
-  if (/deepseek/i.test(modelName) || /(?:^|\/\/)(?:[^/]*\.)?deepseek\.com/i.test(baseURL)) {
-    body.thinking = { type: 'disabled' }
-  }
+  const withThinking =
+    /deepseek/i.test(modelName) || /(?:^|\/\/)(?:[^/]*\.)?deepseek\.com/i.test(baseURL)
 
-  try {
-    const res = await fetch(url, {
+  const sendOnce = async (includeThinking: boolean): Promise<Response> => {
+    const body = includeThinking
+      ? { ...baseBody, thinking: { type: 'disabled' } }
+      : baseBody
+    return fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -151,6 +162,13 @@ export async function probeVision(cfg: LLMConfig): Promise<VisionProbeResult> {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     })
+  }
+
+  try {
+    let res = await sendOnce(withThinking)
+    if (!res.ok && withThinking && (res.status === 400 || res.status === 422)) {
+      res = await sendOnce(false)
+    }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
@@ -181,24 +199,36 @@ export async function probeVision(cfg: LLMConfig): Promise<VisionProbeResult> {
   }
 }
 
-export async function runAndApplyVisionProbe(target?: LLMConfig): Promise<VisionProbeResult> {
+export async function runAndApplyVisionProbe(
+  target?: LLMConfig,
+  opts?: { force?: boolean },
+): Promise<VisionProbeResult> {
   const cfg = target ?? readConfig().llm
+  if (!opts?.force && cfg.multimodalSource === 'manual') {
+    return cfg.multimodal ? 'yes' : 'no'
+  }
   const key = visionCheckKey(cfg)
   const result = await probeVision(cfg)
   if (result === 'unknown') return result
 
   const latest = readConfig()
   if (visionCheckKey(latest.llm) !== key) return result
+  if (!opts?.force && latest.llm.multimodalSource === 'manual') {
+    return latest.llm.multimodal ? 'yes' : 'no'
+  }
 
   const multimodal = result === 'yes'
   const nextLlm: LLMConfig = {
     ...latest.llm,
     multimodal,
+    multimodalSource: 'auto',
     visionCheckedFor: key,
   }
   const nextPresets = latest.llmPresets?.map((p) =>
-    visionCheckKey(p) === key && (p.apiKey || '') === (latest.llm.apiKey || '')
-      ? { ...p, multimodal, visionCheckedFor: key }
+    visionCheckKey(p) === key &&
+    (p.apiKey || '') === (latest.llm.apiKey || '') &&
+    (opts?.force || p.multimodalSource !== 'manual')
+      ? { ...p, multimodal, multimodalSource: 'auto' as const, visionCheckedFor: key }
       : p,
   )
   writeConfig({

@@ -7,12 +7,45 @@ export type AssetProvenanceKind =
   | 'recipe-only'
   | 'local-personal'
 
+export type WorkshopVoiceMode = 'none' | 'sample' | 'cloud'
+
 export interface WorkshopVoiceRef {
-  engine: 'fish' | 'gpt-sovits' | 'genie' | 'none'
-  fishReferenceId?: string
+  mode: WorkshopVoiceMode
+  cloudVoice?: string
   referenceAudioRelPath?: string
   referenceText?: string
   language?: string
+}
+
+export function normalizeWorkshopVoice(raw: unknown): WorkshopVoiceRef {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { mode: 'none' }
+  }
+  const obj = raw as Record<string, unknown>
+  const str = (v: unknown): string | undefined =>
+    typeof v === 'string' && v.trim() ? v.trim() : undefined
+
+  let mode: WorkshopVoiceMode = 'none'
+  if (obj.mode === 'none' || obj.mode === 'sample' || obj.mode === 'cloud') {
+    mode = obj.mode
+  } else if (obj.engine === 'fish' || obj.engine === 'openai-tts') {
+    mode = 'cloud'
+  } else if (typeof obj.engine === 'string' && obj.engine !== 'none' && obj.engine.trim()) {
+    mode = 'sample'
+  }
+
+  const cloudVoice = str(obj.cloudVoice) ?? str(obj.fishReferenceId)
+  const referenceAudioRelPath = str(obj.referenceAudioRelPath)
+  const referenceText = str(obj.referenceText)
+  const language = str(obj.language)
+
+  return {
+    mode,
+    ...(cloudVoice ? { cloudVoice } : {}),
+    ...(referenceAudioRelPath ? { referenceAudioRelPath } : {}),
+    ...(referenceText ? { referenceText } : {}),
+    ...(language ? { language } : {}),
+  }
 }
 
 export interface WorkshopDraft {

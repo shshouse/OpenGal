@@ -1,7 +1,11 @@
 import type { ToolDefinition } from '@shared/types'
-import { logBus } from '../infra/logBus'
+import { resolveRolePermissions } from '@shared/app/permissions'
 import { getErrorMessage } from '@shared/app/errors'
-import type { ToolExecutionContext } from './defineTool'
+import { readConfig } from '../config/store'
+import { logBus } from '../infra/logBus'
+import type { ToolExecutionContext, ToolPermissionBinding } from './defineTool'
+
+export type { ToolPermissionBinding }
 
 export type ToolHandler = (
   args: Record<string, unknown>,
@@ -11,20 +15,41 @@ export type ToolHandler = (
 interface ToolEntry {
   def: ToolDefinition
   handle: ToolHandler
+  binding?: ToolPermissionBinding
 }
 
 const tools = new Map<string, ToolEntry>()
 
-export function registerTool(def: ToolDefinition, handler: ToolHandler): void {
-  tools.set(def.function.name, { def, handle: handler })
+export function registerTool(
+  def: ToolDefinition,
+  handler: ToolHandler,
+  binding?: ToolPermissionBinding,
+): void {
+  tools.set(def.function.name, { def, handle: handler, binding })
 }
 
 export function unregisterTool(name: string): void {
   tools.delete(name)
 }
 
-export function getToolDefinitions(_scope?: 'companion' | 'all'): ToolDefinition[] {
-  return Array.from(tools.values()).map((entry) => entry.def)
+export function getToolDefinitions(
+  _scope?: 'companion' | 'all',
+  filter?: { roleId?: string | null; multimodal?: boolean },
+): ToolDefinition[] {
+  const entries = Array.from(tools.values())
+  if (!filter) {
+    return entries.map((entry) => entry.def)
+  }
+  const cfg = readConfig()
+  const perms = resolveRolePermissions(cfg.permissions, filter.roleId ?? cfg.activeRoleId)
+  return entries
+    .filter((entry) => {
+      if (!entry.binding) return true
+      if (!perms[entry.binding.permission]) return false
+      if (entry.binding.requiresVision && filter.multimodal === false) return false
+      return true
+    })
+    .map((entry) => entry.def)
 }
 
 export async function executeTool(
@@ -34,6 +59,14 @@ export async function executeTool(
 ): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
   const entry = tools.get(name)
   if (!entry) return { ok: false, error: `Unknown tool: ${name}` }
+  if (entry.binding) {
+    const cfg = readConfig()
+    const targetRoleId = context?.roleId ?? cfg.activeRoleId
+    const perms = resolveRolePermissions(cfg.permissions, targetRoleId)
+    if (!perms[entry.binding.permission]) {
+      return { ok: false, error: '当前角色未开启该项工具权限' }
+    }
+  }
   let args: Record<string, unknown>
   try {
     args = JSON.parse(argsJson) as Record<string, unknown>

@@ -1,7 +1,12 @@
 import * as React from 'react'
-import { Pause, Play, RefreshCw, Sparkles } from 'lucide-react'
+import { Pause, Play, RefreshCw, Shield, Sparkles } from 'lucide-react'
+import {
+  countRolePermissionOverrides,
+  ROLE_PERMISSION_KEYS,
+  resolveRolePermissions,
+} from '@shared/app/permissions'
 import type { RoleMode, RoleStateSnapshot } from '@shared/role/types'
-import type { RoleCardEntry } from '@shared/types'
+import type { AppConfig, RoleCardEntry } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -9,6 +14,8 @@ import { useRoleStore } from '@/features/role/roleStore'
 
 interface Props {
   role: RoleCardEntry
+  config?: AppConfig | null
+  onOpenPermissions?: () => void
 }
 
 const MOOD_LABELS: Record<string, string> = {
@@ -25,7 +32,7 @@ const MOOD_LABELS: Record<string, string> = {
   proud: '得意',
 }
 
-export function RoleStatusPanel({ role }: Props): React.JSX.Element {
+export function RoleStatusPanel({ role, config, onOpenPermissions }: Props): React.JSX.Element {
   const [state, setState] = React.useState<RoleStateSnapshot | null>(null)
   const [running, setRunning] = React.useState(false)
   const [lifePaused, setLifePaused] = React.useState(true)
@@ -128,6 +135,9 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
   }
 
   const moodText = state?.mood ? (MOOD_LABELS[state.mood] ?? state.mood) : '平静'
+  const effectivePermissions = resolveRolePermissions(config?.permissions, role.id)
+  const enabledPermCount = ROLE_PERMISSION_KEYS.filter((k) => effectivePermissions[k]).length
+  const overridePermCount = countRolePermissionOverrides(config?.permissions, role.id)
 
   return (
     <div className="flex flex-col gap-6">
@@ -289,6 +299,28 @@ export function RoleStatusPanel({ role }: Props): React.JSX.Element {
           </Button>
         </div>
       </section>
+
+      {onOpenPermissions ? (
+        <section className="geist-surface flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Shield className="size-4 text-muted-foreground" />
+              <span>角色权限与工具</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              当前已开启{' '}
+              <span className="font-mono tabular-nums text-foreground">
+                {enabledPermCount} / {ROLE_PERMISSION_KEYS.length}
+              </span>{' '}
+              项能力
+              {overridePermCount > 0 ? `（含 ${overridePermCount} 项独立设置）` : '（跟随全局默认）'}
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onOpenPermissions}>
+            配置角色权限
+          </Button>
+        </section>
+      ) : null}
     </div>
   )
 }

@@ -53,6 +53,7 @@ export default function App(): React.JSX.Element {
   const [view, setView] = React.useState<AppViewName>('chat')
   const [roleTab, setRoleTab] = React.useState('status')
   const [settingsTab, setSettingsTab] = React.useState('role')
+  const [permissionsTargetRoleId, setPermissionsTargetRoleId] = React.useState<string | null>(null)
   const [stageOpen, setStageOpen] = React.useState(false)
   const [workshopStageOpen, setWorkshopStageOpen] = React.useState(true)
   const [actionError, setActionError] = React.useState('')
@@ -387,12 +388,18 @@ export default function App(): React.JSX.Element {
 
   function selectSettingsTab(tab: string): void {
     const normalized = normalizeSettingsTab(tab)
+    if (normalized !== 'permissions') {
+      setPermissionsTargetRoleId(null)
+    }
     setSettingsTab(normalized)
     useUIStateStore.getState().patch?.({ settingsTab: normalized })
   }
 
-  function openSettingsTab(tab: string): void {
-    selectSettingsTab(tab)
+  function openSettingsTab(tab: string, targetRoleId?: string | null): void {
+    setPermissionsTargetRoleId(targetRoleId ?? null)
+    const normalized = normalizeSettingsTab(tab)
+    setSettingsTab(normalized)
+    useUIStateStore.getState().patch?.({ settingsTab: normalized })
     setView('settings')
   }
 
@@ -561,6 +568,7 @@ export default function App(): React.JSX.Element {
           <React.Suspense fallback={null}>
             <RoleStudio
               role={activeCard}
+              config={config}
               tab={roleTab}
               stageOpen={stageOpen}
               reserveWindowControls={reserveMainControls}
@@ -573,6 +581,7 @@ export default function App(): React.JSX.Element {
               onOpenDisplaySettings={() => openSettingsTab('display')}
               onOpenTtsSettings={() => openSettingsTab('tts')}
               onOpenModelSettings={() => openSettingsTab('llm')}
+              onOpenPermissionsSettings={(roleId) => openSettingsTab('permissions', roleId)}
               avatarSrc={activeCard && avatarSource?.roleId === activeCard.id ? avatarSource.url : null}
               onRequestAvatarSrc={requestAvatarSource}
             />
@@ -602,6 +611,8 @@ export default function App(): React.JSX.Element {
                 config={config}
                 model={model}
                 tab={settingsTab}
+                permissionsTargetRoleId={permissionsTargetRoleId}
+                onSelectTab={selectSettingsTab}
                 reserveWindowControls={reserveMainControls}
                 onSave={saveConfig}
               />

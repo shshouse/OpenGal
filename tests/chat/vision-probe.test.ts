@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
   nativeImage: {
@@ -9,7 +9,12 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { classifyProbeResult } from '../../src/main/services/llm/visionProbe'
+import {
+  classifyProbeResult,
+  probeVision,
+  shouldAutoProbeVision,
+  visionCheckKey,
+} from '../../src/main/services/llm/visionProbe'
 
 describe('主模型识图能力判定', () => {
   it('回复包含红或 red 时判定支持', () => {
@@ -39,5 +44,52 @@ describe('主模型识图能力判定', () => {
     expect(classifyProbeResult({ ok: false, status: 500, message: 'internal error' })).toBe('unknown')
     expect(classifyProbeResult({ ok: false, status: 503, message: 'unavailable' })).toBe('unknown')
     expect(classifyProbeResult({ ok: true, reply: '   ' })).toBe('unknown')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('带 thinking 参数收到 HTTP 400 时自动去掉 thinking 重试，不再把支持识图的 DeepSeek 模型误判为 no', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL, init?: RequestInit) => {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        bodies.push(parsed)
+        if ('thinking' in parsed) {
+          return new Response(JSON.stringify({ error: { message: 'unknown parameter: thinking' } }), {
+            status: 400,
+          })
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: '红色' } }] }),
+          { status: 200 },
+        )
+      }),
+    )
+
+    const res = await probeVision({
+      baseURL: 'https://api.deepseek.com',
+      apiKey: 'sk-test',
+      modelName: 'deepseek-flash',
+    })
+    expect(res).toBe('yes')
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0]?.thinking).toEqual({ type: 'disabled' })
+    expect('thinking' in (bodies[1] ?? {})).toBe(false)
+  })
+
+  it('shouldAutoProbeVision 对未探测配置返回 true，对已探测或手动指定 manual 的配置返回 false', () => {
+    const base = {
+      baseURL: 'https://api.deepseek.com',
+      apiKey: 'sk-test',
+      modelName: 'deepseek-flash',
+    }
+    expect(shouldAutoProbeVision(base)).toBe(true)
+    expect(shouldAutoProbeVision({ ...base, multimodal: false, multimodalSource: 'auto' })).toBe(true)
+    expect(shouldAutoProbeVision({ ...base, multimodal: false, multimodalSource: 'manual' })).toBe(false)
+    expect(shouldAutoProbeVision({ ...base, visionCheckedFor: visionCheckKey(base) })).toBe(false)
+    expect(shouldAutoProbeVision({ ...base, apiKey: '' })).toBe(false)
   })
 })

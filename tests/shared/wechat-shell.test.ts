@@ -40,6 +40,7 @@ describe('微信三栏布局导航元数据与渲染契约', () => {
       'llm',
       'tts',
       'asr',
+      'permissions',
       'plugins',
       'memory',
       'environment',

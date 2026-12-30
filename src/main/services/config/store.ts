@@ -2,6 +2,13 @@ import fs from 'node:fs'
 import Store from 'electron-store'
 import { app, safeStorage } from 'electron'
 import { DEFAULT_WITNESS_CONFIG, normalizeWitnessConfig } from '@shared/app/config'
+import {
+  createDefaultPermissionsConfig,
+  migrateLegacyLlmMultimodal,
+  migrateLegacyPresetMultimodal,
+  normalizePermissionsConfig,
+} from '@shared/app/permissions'
+import { mergeAppConfigPatch } from './mergePatch'
 import type { AppConfig } from '@shared/types'
 import { toModUrl, getPreferenceRoot } from '../infra/paths'
 import { logBus } from '../infra/logBus'
@@ -87,7 +94,8 @@ const defaultConfig: AppConfig = {
     ...DEFAULT_WITNESS_CONFIG,
     displayIds: [...DEFAULT_WITNESS_CONFIG.displayIds],
     excludeKeywords: [...DEFAULT_WITNESS_CONFIG.excludeKeywords]
-  }
+  },
+  permissions: createDefaultPermissionsConfig()
 }
 
 let store: Store<Record<string, unknown>> | null = null
@@ -180,18 +188,27 @@ export function readConfig(): AppConfig {
     startup: { ...defaultConfig.startup, ...(raw.startup ?? {}) },
     screen: { ...defaultConfig.screen, ...(raw.screen ?? {}) },
     witness: normalizeWitnessConfig(raw.witness),
+    permissions: normalizePermissionsConfig((raw as unknown as Record<string, unknown>).permissions, {
+      screenWatch: raw.screen?.watch,
+      witnessEnabled: raw.witness?.enabled,
+    }),
   }
   merged.asr.engine = normalizeAsrEngine(merged.asr.engine as string)
   merged.asr.mode = normalizeAsrMode(merged.asr.mode as string)
   merged.systemLocale = app.getPreferredSystemLanguages()[0] || app.getLocale()
-  merged.llm.apiKey = decryptSecret(merged.llm.apiKey)
+  merged.llm = migrateLegacyLlmMultimodal({
+    ...merged.llm,
+    apiKey: decryptSecret(merged.llm.apiKey),
+  })
   if (typeof merged.tts.cloudApiKey === 'string') {
     merged.tts.cloudApiKey = decryptSecret(merged.tts.cloudApiKey)
   }
   merged.tools.webSearch.tavilyKey = decryptSecret(merged.tools.webSearch.tavilyKey)
   // 缺键时不要制造 undefined 属性：writeConfig 是整对象写回，conf 见到顶层 undefined 会抛错
   if (merged.llmPresets) {
-    merged.llmPresets = merged.llmPresets.map((p) => ({ ...p, apiKey: decryptSecret(p.apiKey) }))
+    merged.llmPresets = migrateLegacyPresetMultimodal(
+      merged.llmPresets.map((p) => ({ ...p, apiKey: decryptSecret(p.apiKey) })),
+    )
   }
   if (merged.model && !merged.model.modelUrl && merged.model.modelPath) {
     merged.model.modelUrl = toModUrl(merged.model.modelPath)
@@ -211,32 +228,7 @@ function summarizePatch(patch: Partial<AppConfig>): string {
 
 export function writeConfig(patch: Partial<AppConfig>): AppConfig {
   const current = readConfig()
-  const currentSubtitles = current.subtitles ?? {
-    mode: 'translated' as const,
-    targetLanguage: 'system',
-  }
-  const next: AppConfig = {
-    ...current,
-    ...patch,
-    subtitles: { ...currentSubtitles, ...(patch.subtitles ?? {}) },
-    llm: { ...current.llm, ...(patch.llm ?? {}) },
-    tts: { ...current.tts, ...(patch.tts ?? {}) },
-    asr: { ...current.asr, ...(patch.asr ?? {}) },
-    memory: { ...current.memory, ...(patch.memory ?? {}) },
-    tools: {
-      ...current.tools,
-      ...(patch.tools ?? {}),
-      webSearch: { ...current.tools.webSearch, ...(patch.tools?.webSearch ?? {}) },
-      fileSearchDirs: patch.tools?.fileSearchDirs ?? current.tools.fileSearchDirs,
-    },
-    gameMode: { ...current.gameMode, ...(patch.gameMode ?? {}) },
-    startup: { ...current.startup, ...(patch.startup ?? {}) },
-    screen: { ...current.screen, ...(patch.screen ?? {}) },
-    witness: normalizeWitnessConfig(
-      patch.witness ? { ...current.witness, ...patch.witness } : current.witness,
-    ),
-    model: patch.model === undefined ? current.model : patch.model
-  }
+  const next = mergeAppConfigPatch(current, patch)
   const persisted: Record<string, unknown> = {
     ...next,
     llm: { ...next.llm, apiKey: encryptSecret(next.llm.apiKey) },

@@ -1,3 +1,11 @@
+import type { PermissionsConfig } from './permissions'
+
+export type {
+  PermissionsConfig,
+  RolePermissionFlags,
+  RolePermissionKey,
+} from './permissions'
+
 export type LLMProvider = 'openai'
 
 export interface LLMConfig {
@@ -9,6 +17,7 @@ export interface LLMConfig {
   maxTokens?: number
   contextWindow?: number
   multimodal?: boolean
+  multimodalSource?: 'auto' | 'manual'
   visionCheckedFor?: string
   thinking?: boolean
   thinkingBudget?: number
@@ -128,6 +137,7 @@ export interface ScreenConfig {
 
 export interface WitnessConfig {
   enabled: boolean
+  paused?: boolean
   captureIntervalSec: number
   judgeIntervalSec: number
   /** 为空表示默认只看主屏 */
@@ -138,6 +148,7 @@ export interface WitnessConfig {
 
 export const DEFAULT_WITNESS_CONFIG: WitnessConfig = {
   enabled: false,
+  paused: false,
   captureIntervalSec: 5,
   judgeIntervalSec: 120,
   displayIds: [],
@@ -157,6 +168,7 @@ export function normalizeWitnessConfig(raw?: Partial<WitnessConfig> | null): Wit
   }
   return {
     enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_WITNESS_CONFIG.enabled,
+    paused: raw?.paused === true,
     captureIntervalSec: clampInt(raw?.captureIntervalSec, DEFAULT_WITNESS_CONFIG.captureIntervalSec, 3, 60),
     judgeIntervalSec: clampInt(raw?.judgeIntervalSec, DEFAULT_WITNESS_CONFIG.judgeIntervalSec, 60, 600),
     displayIds: cleanList(raw?.displayIds, DEFAULT_WITNESS_CONFIG.displayIds),
@@ -191,4 +203,5 @@ export interface AppConfig {
   startup: StartupConfig
   screen: ScreenConfig
   witness: WitnessConfig
+  permissions: PermissionsConfig
 }
